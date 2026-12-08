@@ -1,0 +1,18 @@
+applications:
+  - name: enterprise-api-gateway
+    memory: 512M
+    instances: 2
+    buildpacks: [python_buildpack]
+    command: python -m app.server
+    health-check-type: http
+    health-check-http-endpoint: /health
+    env:
+      AUTH_MODE: jwt
+      CATALOG_BACKEND: local        # switch to hana once the vector index is loaded
+      DESTINATION_MODE: btp
+      # CONFIRM_SECRET: set via `cf set-env` or Credential Store, never commit
+    services:
+      - gateway-xsuaa
+      - gateway-destination
+      # - gateway-hana
+      # - gateway-cloud-logging

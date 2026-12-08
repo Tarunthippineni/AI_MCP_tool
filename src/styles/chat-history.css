@@ -1,0 +1,220 @@
+/* App body: chat history side panel + main content, side by side under the header. */
+.ai-app-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: row;
+  position: relative;
+}
+
+.ai-app-body > .ai-app-main {
+  min-width: 0;
+}
+
+/*
+ * Performance: the panel's width changes ONCE per toggle (no width transition, which would
+ * re-layout the whole chat on every animation frame), and there is no backdrop blur (very
+ * expensive to repaint). The content slides in with a GPU-composited transform instead.
+ */
+.chat-history-panel {
+  flex: 0 0 auto;
+  width: 0;
+  overflow: hidden;
+  border-right: 1px solid transparent;
+  background: var(--no-canvas, #f6f7f9);
+  contain: layout paint;
+}
+
+.chat-history-panel.is-open {
+  width: 264px;
+  border-right-color: var(--no-border, rgba(0, 0, 0, 0.08));
+}
+
+[data-advisor-theme='dark'] .chat-history-panel {
+  background: #121621;
+}
+
+.chat-history-inner {
+  width: 264px;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  will-change: transform;
+  animation: chat-history-slide-in 160ms ease-out;
+}
+
+@keyframes chat-history-slide-in {
+  from {
+    opacity: 0.4;
+    transform: translate3d(-24px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.chat-history-status {
+  padding: 0 6px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.chat-history-new-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--no-border, rgba(0, 0, 0, 0.1));
+  background: var(--no-surface, #fff);
+  color: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.chat-history-new-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.chat-history-heading {
+  margin-top: 6px;
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.chat-history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.chat-history-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 8px;
+  padding: 0 4px 0 0;
+  font-size: 13px;
+}
+
+.chat-history-item > svg {
+  margin-left: 8px;
+  flex-shrink: 0;
+}
+
+.chat-history-item.is-placeholder {
+  padding: 8px 6px;
+}
+
+.chat-history-item.is-active {
+  background: var(--no-pill-neutral-bg, rgba(0, 0, 0, 0.06));
+}
+
+.chat-history-item:hover {
+  background: var(--no-pill-neutral-bg, rgba(0, 0, 0, 0.05));
+}
+
+.chat-history-open-btn {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 6px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.chat-history-open-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.chat-history-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-history-time {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.chat-history-delete-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.chat-history-item:hover .chat-history-delete-btn,
+.chat-history-delete-btn:focus-visible {
+  opacity: 1;
+}
+
+.chat-history-delete-btn:disabled {
+  cursor: not-allowed;
+}
+
+.chat-history-empty,
+.chat-history-error {
+  margin: 4px 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.chat-history-error {
+  color: var(--no-pill-danger-fg, #b42318);
+}
+
+/* Narrow screens: the panel overlays the chat instead of squeezing it. */
+@media (max-width: 760px) {
+  .chat-history-panel {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 30;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.12);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-history-panel,
+  .chat-history-inner {
+    transition: none;
+    animation: none;
+  }
+}

@@ -1,0 +1,84 @@
+{
+  "BusinessPartnerCategory": "2",
+  "BusinessPartnerGrouping": "BP02",
+  "OrganizationBPName1": "Test data for Portal 01",
+  "OrganizationBPName2": "Portal01",
+  "OrganizationBPName3": "",
+  "SearchTerm1": "portal",
+  "CorrespondenceLanguage": "EN",
+  "to_BusinessPartnerRole": {
+    "results": [
+      {
+        "BusinessPartnerRole": "FLVN00"
+      },
+      {
+        "BusinessPartnerRole": "FLVN01"
+      }
+    ]
+  },
+  "to_BusinessPartnerAddress": {
+    "results": [
+      {
+        "Country": "IN",
+        "Region": "OD",
+        "CityName": "Rourkela",
+        "PostalCode": "756124",
+        "StreetName": "Kalunga",
+        "StreetPrefixName": "ROAD-3",
+        "AdditionalStreetPrefixName": "FLOOR 3",
+        "Language": "EN",
+        "to_PhoneNumber": {
+          "results": [
+            {
+              "PhoneNumber": "9040903014",
+              "IsDefaultPhoneNumber": true
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "to_BusinessPartnerTax": {
+    "results": [
+      {
+        "BPTaxType": "IN3",
+        "BPTaxNumber": "29AACFM9917G1ZY"
+      }
+    ]
+  },
+  "to_Supplier": {
+    "BusinessPartnerPanNumber": "DJAPP3645H",
+    "PostingIsBlocked": false,
+    "PaymentIsBlockedForSupplier": false,
+    "PurchasingIsBlocked": false,
+    "to_SupplierCompany": {
+      "results": [
+        {
+          "CompanyCode": "AA00",
+          "ReconciliationAccount": "21100000",
+          "PaymentTerms": "0001",
+          "PaymentMethodsList": "T",
+          "HouseBank": "KMB13"
+        }
+      ]
+    },
+    "to_SupplierPurchasingOrg": {
+      "results": [
+        {
+          "PurchasingOrganization": "AA00",
+          "PurchaseOrderCurrency": "INR",
+          "PaymentTerms": "0001",
+          "PurchasingGroup": "001",
+          "CalculationSchemaGroupCode": "01",
+          "IncotermsClassification": "FOB",
+          "IncotermsLocation1": "Free On Board",
+          "InvoiceIsGoodsReceiptBased": true,
+          "InvoiceIsMMServiceEntryBased": true,
+          "SuplrPurgOrgIsRlvtForPriceDetn": true,
+          "SupplierRespSalesPersonName": "Chandan",
+          "SupplierPhoneNumber": "9040903014"
+        }
+      ]
+    }
+  }
+}

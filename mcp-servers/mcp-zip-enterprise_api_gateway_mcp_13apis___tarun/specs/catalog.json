@@ -1,0 +1,1301 @@
+[
+  {
+    "api_id": "list_products",
+    "version": "1",
+    "domain": "Master Data",
+    "summary": "List, search, or get the latest N products / material masters (OData V4 API_PRODUCT) using $top, $skip, $filter, $orderby, and $select. Use when the user asks to list products, show recent materials, or search without a specific product ID. Do NOT use to read one product by ID (use get_product) or to create a product (use create_product).",
+    "examples": [
+      "get latest 10 products",
+      "list all finished good products",
+      "show recent materials"
+    ],
+    "method": "GET",
+    "path": "/sap/opu/odata4/sap/api_product/srvd_a2x/sap/product/0002/Product",
+    "backend": "S4_CLOUD",
+    "access": "read",
+    "risk": "low",
+    "scope": "masterdata.read",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "$top": {
+          "type": "integer",
+          "default": 10,
+          "x-in": "query"
+        },
+        "$skip": {
+          "type": "integer",
+          "x-in": "query"
+        },
+        "$filter": {
+          "type": "string",
+          "x-in": "query"
+        },
+        "$orderby": {
+          "type": "string",
+          "x-in": "query"
+        },
+        "$select": {
+          "type": "string",
+          "x-in": "query"
+        },
+        "$expand": {
+          "type": "string",
+          "x-in": "query"
+        },
+        "$count": {
+          "type": "boolean",
+          "x-in": "query"
+        }
+      },
+      "required": [],
+      "additionalProperties": true
+    },
+    "deprecated": false,
+    "tags": [
+      "material master",
+      "product",
+      "list",
+      "recent",
+      "search",
+      "API_PRODUCT"
+    ],
+    "csrf_path": "",
+    "response_fields": [],
+    "post_hint": "",
+    "example_params": null
+  },
+  {
+    "api_id": "create_product",
+    "version": "1",
+    "domain": "Master Data",
+    "summary": "Create a NEW product / material master (e.g. finished good FERT) with plant, sales and valuation views in one call (OData V4 API_PRODUCT). Use when the user asks to create a material or product. Do NOT use to read or change an existing product. The Product ID must be new, re-posting an existing ID fails as a duplicate. Call get_product afterwards to verify.",
+    "examples": [
+      "create material FG-1004",
+      "create a finished good product in plant AA01",
+      "set up a new FERT product with batch management"
+    ],
+    "method": "POST",
+    "path": "/sap/opu/odata4/sap/api_product/srvd_a2x/sap/product/0002/Product",
+    "backend": "S4_CLOUD",
+    "access": "write",
+    "risk": "high",
+    "scope": "masterdata.write",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "Product": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "New product ID; must not exist yet",
+          "x-in": "body"
+        },
+        "ProductType": {
+          "type": "string",
+          "description": "e.g. FERT finished good",
+          "x-in": "body"
+        },
+        "IndustrySector": {
+          "type": "string",
+          "description": "e.g. M",
+          "x-in": "body"
+        },
+        "BaseUnit": {
+          "type": "string",
+          "description": "e.g. EA",
+          "x-in": "body"
+        },
+        "ItemCategoryGroup": {
+          "type": "string",
+          "x-in": "body"
+        },
+        "IsBatchManagementRequired": {
+          "type": "boolean",
+          "x-in": "body"
+        },
+        "_ProductDescription": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "x-in": "body"
+        },
+        "_ProductPlant": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "x-in": "body"
+        },
+        "_ProductSalesDelivery": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "x-in": "body"
+        },
+        "_ProductValuation": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "x-in": "body"
+        }
+      },
+      "required": [
+        "BaseUnit",
+        "IndustrySector",
+        "Product",
+        "ProductType"
+      ],
+      "additionalProperties": false
+    },
+    "deprecated": false,
+    "tags": [
+      "material master",
+      "product",
+      "FERT",
+      "MM01",
+      "API_PRODUCT"
+    ],
+    "csrf_path": "/sap/opu/odata4/sap/api_product/srvd_a2x/sap/product/0002/Product",
+    "response_fields": [
+      "Product",
+      "ProductType",
+      "IndustrySector",
+      "BaseUnit",
+      "IsBatchManagementRequired",
+      "CreationDateTime",
+      "CreatedByUser"
+    ],
+    "post_hint": "Verify with get_product (all views).",
+    "example_params": {
+      "Product": "FG-1004",
+      "ProductType": "FERT",
+      "IndustrySector": "M",
+      "BaseUnit": "EA",
+      "ItemCategoryGroup": "NORM",
+      "IsBatchManagementRequired": true,
+      "_ProductDescription": [
+        {
+          "Product": "FG-1004",
+          "Language": "EN",
+          "ProductDescription": "PRODUCTION FG"
+        }
+      ],
+      "_ProductPlant": [
+        {
+          "Product": "FG-1004",
+          "Plant": "AA01",
+          "ProfitCenter": "AA010000",
+          "IsBatchManagementRequired": true,
+          "_ProductPlantSales": {
+            "Product": "FG-1004",
+            "Plant": "AA01",
+            "LoadingGroup": "0001",
+            "AvailabilityCheckType": "SR"
+          },
+          "_ProductPlantStorageLocation": [
+            {
+              "Product": "FG-1004",
+              "Plant": "AA01",
+              "StorageLocation": "FG01"
+            }
+          ],
+          "_ProductPlantSupplyPlanning": {
+            "Product": "FG-1004",
+            "Plant": "AA01",
+            "MRPType": "ND",
+            "LotSizingProcedure": "EX",
+            "ProcurementType": "E",
+            "AvailabilityCheckType": "SR",
+            "DfltStorageLocationExtProcmt": "FG01",
+            "ProductionInvtryManagedLoc": "FG01",
+            "DependentRequirementsType": "1",
+            "ProductComponentBackflushCode": "1"
+          },
+          "_ProductPlantWorkScheduling": {
+            "Product": "FG-1004",
+            "Plant": "AA01",
+            "ProductionInvtryManagedLoc": "FG01",
+            "ProductComponentBackflushCode": "1",
+            "ProductionSchedulingProfile": "YB0001"
+          }
+        }
+      ],
+      "_ProductSalesDelivery": [
+        {
+          "Product": "FG-1004",
+          "ProductSalesOrg": "AA01",
+          "ProductDistributionChnl": "10",
+          "ItemCategoryGroup": "NORM",
+          "CashDiscountIsDeductible": true,
+          "_ProdSalesDeliverySalesTax": [
+            {
+              "Product": "FG-1004",
+              "ProductSalesOrg": "AA01",
+              "ProductDistributionChnl": "10",
+              "Country": "IN",
+              "ProductSalesTaxCategory": "JCOS",
+              "ProductTaxClassification": "0"
+            },
+            {
+              "Product": "FG-1004",
+              "ProductSalesOrg": "AA01",
+              "ProductDistributionChnl": "10",
+              "Country": "IN",
+              "ProductSalesTaxCategory": "JOCG",
+              "ProductTaxClassification": "0"
+            },
+            {
+              "Product": "FG-1004",
+              "ProductSalesOrg": "AA01",
+              "ProductDistributionChnl": "10",
+              "Country": "IN",
+              "ProductSalesTaxCategory": "JOIG",
+              "ProductTaxClassification": "0"
+            },
+            {
+              "Product": "FG-1004",
+              "ProductSalesOrg": "AA01",
+              "ProductDistributionChnl": "10",
+              "Country": "IN",
+              "ProductSalesTaxCategory": "JOSG",
+              "ProductTaxClassification": "0"
+            },
+            {
+              "Product": "FG-1004",
+              "ProductSalesOrg": "AA01",
+              "ProductDistributionChnl": "10",
+              "Country": "IN",
+              "ProductSalesTaxCategory": "JOUG",
+              "ProductTaxClassification": "0"
+            },
+            {
+              "Product": "FG-1004",
+              "ProductSalesOrg": "AA01",
+              "ProductDistributionChnl": "10",
+              "Country": "IN",
+              "ProductSalesTaxCategory": "JTC1",
+              "ProductTaxClassification": "0"
+            },
+            {
+              "Product": "FG-1004",
+              "ProductSalesOrg": "AA01",
+              "ProductDistributionChnl": "10",
+              "Country": "IN",
+              "ProductSalesTaxCategory": "JTC2",
+              "ProductTaxClassification": "0"
+            },
+            {
+              "Product": "FG-1004",
+              "ProductSalesOrg": "AA01",
+              "ProductDistributionChnl": "10",
+              "Country": "IN",
+              "ProductSalesTaxCategory": "JTC3",
+              "ProductTaxClassification": "0"
+            }
+          ]
+        }
+      ],
+      "_ProductValuation": [
+        {
+          "Product": "FG-1004",
+          "ValuationArea": "AA01",
+          "ValuationType": "",
+          "ValuationClass": "7920",
+          "PriceDeterminationControl": "2",
+          "InventoryValuationProcedure": "S",
+          "StandardPrice": 0.0,
+          "Currency": "INR"
+        }
+      ]
+    }
+  },
+  {
+    "api_id": "get_product",
+    "version": "1",
+    "domain": "Master Data",
+    "summary": "Read ONE product with all views (description, plant, sales, valuation, tax) by product ID. Use when the user wants to check or verify a product such as FG-1004. Do NOT use to create products or to search for products by description.",
+    "examples": [
+      "show product FG-1004",
+      "check material FG-1004 was created",
+      "what plants is FG-1004 in"
+    ],
+    "method": "GET",
+    "path": "/sap/opu/odata4/sap/api_product/srvd_a2x/sap/product/0002/Product('{Product}')",
+    "backend": "S4_CLOUD",
+    "access": "read",
+    "risk": "low",
+    "scope": "masterdata.read",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "Product": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,40}$",
+          "x-in": "path"
+        },
+        "$expand": {
+          "type": "string",
+          "default": "_ProductDescription,_ProductPlant($expand=_ProductPlantSales,_ProductPlantStorageLocation,_ProductPlantSupplyPlanning,_ProductPlantWorkScheduling),_ProductSalesDelivery($expand=_ProdSalesDeliverySalesTax),_ProductValuation",
+          "x-in": "query"
+        }
+      },
+      "required": [
+        "Product"
+      ],
+      "additionalProperties": true
+    },
+    "deprecated": false,
+    "tags": [
+      "material master",
+      "product",
+      "read back"
+    ],
+    "csrf_path": "",
+    "response_fields": [],
+    "post_hint": "",
+    "example_params": null
+  },
+  {
+    "api_id": "list_purchase_orders",
+    "version": "1",
+    "domain": "Procurement",
+    "summary": "List, search, or get the latest N purchase orders (OData V4 API_PURCHASEORDER_2) using $top, $skip, $filter, $orderby, and $select. Use when the user asks for latest 10 purchase orders, recent POs, or to list/filter POs without a 10-digit PO number. Do NOT use to read one PO with full items by ID (use get_purchase_order) or to create a PO (use create_purchase_order).",
+    "examples": [
+      "get latest 10 purchase orders",
+      "list recent POs",
+      "show purchase orders for supplier 1000034"
+    ],
+    "method": "GET",
+    "path": "/sap/opu/odata4/sap/api_purchaseorder_2/srvd_a2x/sap/purchaseorder/0001/PurchaseOrder",
+    "backend": "S4_CLOUD",
+    "access": "read",
+    "risk": "low",
+    "scope": "procurement.read",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "$top": {
+          "type": "integer",
+          "default": 10,
+          "x-in": "query"
+        },
+        "$skip": {
+          "type": "integer",
+          "x-in": "query"
+        },
+        "$filter": {
+          "type": "string",
+          "x-in": "query"
+        },
+        "$orderby": {
+          "type": "string",
+          "x-in": "query"
+        },
+        "$select": {
+          "type": "string",
+          "x-in": "query"
+        },
+        "$expand": {
+          "type": "string",
+          "x-in": "query"
+        },
+        "$count": {
+          "type": "boolean",
+          "x-in": "query"
+        }
+      },
+      "required": [],
+      "additionalProperties": true
+    },
+    "deprecated": false,
+    "tags": [
+      "PO",
+      "purchase order",
+      "list",
+      "recent",
+      "latest",
+      "API_PURCHASEORDER_2"
+    ],
+    "csrf_path": "",
+    "response_fields": [],
+    "post_hint": "",
+    "example_params": null
+  },
+  {
+    "api_id": "create_purchase_order",
+    "version": "1",
+    "domain": "Procurement",
+    "summary": "Create a NEW purchase order (OData V4 API_PURCHASEORDER_2), tested with service PO type ZSER with item, schedule line and account assignment. Use when the user asks to raise or create a PO for a supplier. Do NOT use to read or change existing POs. Rules learned in testing: every schedule line needs PurchaseOrderQuantityUnit; account assignment category K needs _PurOrdAccountAssignment with a GLAccount; never send placeholder values such as <COST_CENTER>; the delivery date must be in the future.",
+    "examples": [
+      "create a service purchase order for supplier 1000034",
+      "raise a PO for pest control 10000 INR",
+      "new ZSER PO"
+    ],
+    "method": "POST",
+    "path": "/sap/opu/odata4/sap/api_purchaseorder_2/srvd_a2x/sap/purchaseorder/0001/PurchaseOrder",
+    "backend": "S4_CLOUD",
+    "access": "write",
+    "risk": "high",
+    "scope": "procurement.write",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "PurchaseOrderType": {
+          "type": "string",
+          "description": "e.g. ZSER service PO",
+          "x-in": "body"
+        },
+        "PurchaseOrderDate": {
+          "type": "string",
+          "format": "date",
+          "x-in": "body"
+        },
+        "Language": {
+          "type": "string",
+          "x-in": "body"
+        },
+        "CompanyCode": {
+          "type": "string",
+          "maxLength": 4,
+          "x-in": "body"
+        },
+        "PurchasingOrganization": {
+          "type": "string",
+          "maxLength": 4,
+          "x-in": "body"
+        },
+        "PurchasingGroup": {
+          "type": "string",
+          "maxLength": 3,
+          "x-in": "body"
+        },
+        "Supplier": {
+          "type": "string",
+          "x-in": "body"
+        },
+        "InvoicingParty": {
+          "type": "string",
+          "x-in": "body"
+        },
+        "PaymentTerms": {
+          "type": "string",
+          "x-in": "body"
+        },
+        "DocumentCurrency": {
+          "type": "string",
+          "maxLength": 5,
+          "x-in": "body"
+        },
+        "ExchangeRate": {
+          "type": "number",
+          "x-in": "body"
+        },
+        "ExchangeRateIsFixed": {
+          "type": "boolean",
+          "x-in": "body"
+        },
+        "TaxReturnCountry": {
+          "type": "string",
+          "x-in": "body"
+        },
+        "VATRegistrationCountry": {
+          "type": "string",
+          "x-in": "body"
+        },
+        "MsgOnGoodsReceiptIsRequested": {
+          "type": "boolean",
+          "x-in": "body"
+        },
+        "ItemNumberIntervalForSubItems": {
+          "type": "string",
+          "x-in": "body"
+        },
+        "_PurchaseOrderItem": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "PurchaseOrderItem"
+            ]
+          },
+          "x-in": "body"
+        }
+      },
+      "required": [
+        "CompanyCode",
+        "DocumentCurrency",
+        "PurchaseOrderType",
+        "PurchasingGroup",
+        "PurchasingOrganization",
+        "Supplier",
+        "_PurchaseOrderItem"
+      ],
+      "additionalProperties": false
+    },
+    "deprecated": false,
+    "tags": [
+      "PO",
+      "purchase order",
+      "create",
+      "ZSER",
+      "API_PURCHASEORDER_2"
+    ],
+    "csrf_path": "/sap/opu/odata4/sap/api_purchaseorder_2/srvd_a2x/sap/purchaseorder/0001/PurchaseOrder",
+    "response_fields": [
+      "PurchaseOrder",
+      "PurchaseOrderType",
+      "Supplier",
+      "CompanyCode",
+      "PurchasingOrganization",
+      "DocumentCurrency",
+      "PricingDocument",
+      "CreationDate"
+    ],
+    "post_hint": "Verify with get_purchase_order. Check SAP__Messages for warnings.",
+    "example_params": {
+      "PurchaseOrderType": "ZSER",
+      "PurchaseOrderDate": "2026-11-26",
+      "Language": "EN",
+      "CompanyCode": "AA00",
+      "PurchasingOrganization": "AA00",
+      "PurchasingGroup": "001",
+      "Supplier": "1000034",
+      "InvoicingParty": "1000034",
+      "PaymentTerms": "0001",
+      "DocumentCurrency": "INR",
+      "ExchangeRate": 1.0,
+      "ExchangeRateIsFixed": false,
+      "TaxReturnCountry": "IN",
+      "VATRegistrationCountry": "IN",
+      "MsgOnGoodsReceiptIsRequested": false,
+      "ItemNumberIntervalForSubItems": "1",
+      "_PurchaseOrderItem": [
+        {
+          "PurchaseOrderItem": "10",
+          "PurchaseOrderItemText": "Pest control",
+          "ProductTypeCode": "2",
+          "MaterialGroup": "P003",
+          "CompanyCode": "AA00",
+          "Plant": "AA01",
+          "OrderQuantity": 1,
+          "PurchaseOrderQuantityUnit": "EA",
+          "OrderPriceUnit": "EA",
+          "OrderPriceUnitToOrderUnitNmrtr": 1,
+          "OrdPriceUnitToOrderUnitDnmntr": 1,
+          "NetPriceAmount": 10000.0,
+          "NetPriceQuantity": 1,
+          "DocumentCurrency": "INR",
+          "AccountAssignmentCategory": "K",
+          "TaxCode": "IS",
+          "GoodsReceiptIsExpected": true,
+          "InvoiceIsExpected": true,
+          "InvoiceIsGoodsReceiptBased": true,
+          "PriceIsToBePrinted": true,
+          "_PurchaseOrderScheduleLineTP": [
+            {
+              "ScheduleLine": "1",
+              "ScheduleLineDeliveryDate": "2026-12-10",
+              "PerformancePeriodStartDate": "2026-12-10",
+              "PerformancePeriodEndDate": "2026-12-10",
+              "ScheduleLineOrderQuantity": 1,
+              "PurchaseOrderQuantityUnit": "EA"
+            }
+          ],
+          "_PurOrdAccountAssignment": [
+            {
+              "AccountAssignmentNumber": "1",
+              "GLAccount": "10010000",
+              "ControllingArea": "A000",
+              "Quantity": 1,
+              "OrderQuantityUnit": "EA"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "api_id": "get_purchase_order",
+    "version": "1",
+    "domain": "Procurement",
+    "summary": "Read ONE purchase order with items, schedule lines and account assignments by its 10-digit number. Use when the user gives a PO number such as 4200000016 and wants its content or to verify creation. Do NOT use to create POs or to list or search POs.",
+    "examples": [
+      "show PO 4200000016",
+      "items and account assignment of purchase order 4200000016",
+      "verify the PO was created"
+    ],
+    "method": "GET",
+    "path": "/sap/opu/odata4/sap/api_purchaseorder_2/srvd_a2x/sap/purchaseorder/0001/PurchaseOrder('{PurchaseOrder}')",
+    "backend": "S4_CLOUD",
+    "access": "read",
+    "risk": "low",
+    "scope": "procurement.read",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "PurchaseOrder": {
+          "type": "string",
+          "pattern": "^[0-9]{10}$",
+          "x-in": "path"
+        },
+        "$expand": {
+          "type": "string",
+          "default": "_PurchaseOrderItem($expand=_PurchaseOrderScheduleLineTP,_PurOrdAccountAssignment)",
+          "x-in": "query"
+        }
+      },
+      "required": [
+        "PurchaseOrder"
+      ],
+      "additionalProperties": true
+    },
+    "deprecated": false,
+    "tags": [
+      "PO",
+      "purchase order",
+      "read back",
+      "items"
+    ],
+    "csrf_path": "",
+    "response_fields": [],
+    "post_hint": "",
+    "example_params": null
+  },
+  {
+    "api_id": "list_sales_orders",
+    "version": "1",
+    "domain": "Sales",
+    "summary": "List, search, or get the latest N sales orders (OData V2 API_SALES_ORDER_SRV) using $top, $skip, $filter, $orderby, and $select. Use when the user asks to list sales orders, show recent orders, or filter orders without a specific SalesOrder ID. Do NOT use to read one order with items by ID (use get_sales_order) or to create an order (use create_sales_order).",
+    "examples": [
+      "get latest 10 sales orders",
+      "list recent sales orders",
+      "show sales orders for customer 1000001"
+    ],
+    "method": "GET",
+    "path": "/sap/opu/odata/sap/API_SALES_ORDER_SRV/A_SalesOrder",
+    "backend": "S4_CLOUD",
+    "access": "read",
+    "risk": "low",
+    "scope": "sales.read",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "$top": {
+          "type": "integer",
+          "default": 10,
+          "x-in": "query"
+        },
+        "$skip": {
+          "type": "integer",
+          "x-in": "query"
+        },
+        "$filter": {
+          "type": "string",
+          "x-in": "query"
+        },
+        "$orderby": {
+          "type": "string",
+          "x-in": "query"
+        },
+        "$select": {
+          "type": "string",
+          "x-in": "query"
+        },
+        "$expand": {
+          "type": "string",
+          "x-in": "query"
+        },
+        "$inlinecount": {
+          "type": "string",
+          "enum": [
+            "allpages",
+            "none"
+          ],
+          "x-in": "query"
+        }
+      },
+      "required": [],
+      "additionalProperties": true
+    },
+    "deprecated": false,
+    "tags": [
+      "sales order",
+      "list",
+      "recent",
+      "latest",
+      "API_SALES_ORDER_SRV"
+    ],
+    "csrf_path": "",
+    "response_fields": [],
+    "post_hint": "",
+    "example_params": null
+  },
+  {
+    "api_id": "create_sales_order",
+    "version": "1",
+    "domain": "Sales",
+    "summary": "Create a NEW sales order (OData V2 API_SALES_ORDER_SRV, type OR standard order) with one or more items. Use when the user asks to create or enter a sales order for a customer. Do NOT use to read existing orders, or to create invoices (use create_billing_document). Quantities are strings. The create response may show empty items and 0.00 net amount, so always verify with get_sales_order before billing.",
+    "examples": [
+      "create a sales order for customer 1000001 with 3 items",
+      "enter a standard order OR in sales area AA01/10/00",
+      "new sales order"
+    ],
+    "method": "POST",
+    "path": "/sap/opu/odata/sap/API_SALES_ORDER_SRV/A_SalesOrder",
+    "backend": "S4_CLOUD",
+    "access": "write",
+    "risk": "high",
+    "scope": "sales.write",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "SalesOrderType": {
+          "type": "string",
+          "description": "e.g. OR standard order",
+          "x-in": "body"
+        },
+        "SalesOrganization": {
+          "type": "string",
+          "maxLength": 4,
+          "x-in": "body"
+        },
+        "DistributionChannel": {
+          "type": "string",
+          "maxLength": 2,
+          "x-in": "body"
+        },
+        "OrganizationDivision": {
+          "type": "string",
+          "maxLength": 2,
+          "x-in": "body"
+        },
+        "SoldToParty": {
+          "type": "string",
+          "x-in": "body"
+        },
+        "TransactionCurrency": {
+          "type": "string",
+          "x-in": "body"
+        },
+        "to_Item": {
+          "type": "object",
+          "required": [
+            "results"
+          ],
+          "properties": {
+            "results": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": [
+                  "SalesOrderItem",
+                  "Material",
+                  "RequestedQuantity"
+                ]
+              }
+            }
+          },
+          "x-in": "body"
+        }
+      },
+      "required": [
+        "DistributionChannel",
+        "OrganizationDivision",
+        "SalesOrderType",
+        "SalesOrganization",
+        "SoldToParty",
+        "to_Item"
+      ],
+      "additionalProperties": false
+    },
+    "deprecated": false,
+    "tags": [
+      "sales order",
+      "VA01",
+      "create",
+      "API_SALES_ORDER_SRV"
+    ],
+    "csrf_path": "/sap/opu/odata/sap/API_SALES_ORDER_SRV/A_SalesOrder",
+    "response_fields": [
+      "SalesOrder",
+      "SalesOrderType",
+      "SalesOrganization",
+      "SoldToParty",
+      "TotalNetAmount",
+      "TransactionCurrency",
+      "ShippingCondition",
+      "CustomerPaymentTerms",
+      "IncotermsClassification"
+    ],
+    "post_hint": "Create response can show empty items and 0.00 net amount. Verify items and prices with get_sales_order before billing.",
+    "example_params": {
+      "SalesOrderType": "OR",
+      "SalesOrganization": "AA01",
+      "DistributionChannel": "10",
+      "OrganizationDivision": "00",
+      "SoldToParty": "1000001",
+      "TransactionCurrency": "INR",
+      "to_Item": {
+        "results": [
+          {
+            "SalesOrderItem": "10",
+            "Material": "14",
+            "RequestedQuantity": "2",
+            "RequestedQuantityUnit": "EA"
+          },
+          {
+            "SalesOrderItem": "20",
+            "Material": "72",
+            "RequestedQuantity": "5",
+            "RequestedQuantityUnit": "EA"
+          },
+          {
+            "SalesOrderItem": "30",
+            "Material": "100",
+            "RequestedQuantity": "3",
+            "RequestedQuantityUnit": "EA"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "api_id": "get_sales_order",
+    "version": "1",
+    "domain": "Sales",
+    "summary": "Read ONE sales order with its items and pricing elements by order number. Use when the user wants to check a sales order, or to verify items and prices were saved before creating the invoice. Do NOT use to create orders or invoices.",
+    "examples": [
+      "show sales order 1033",
+      "were the items saved on order 1033",
+      "is order 1033 priced"
+    ],
+    "method": "GET",
+    "path": "/sap/opu/odata/sap/API_SALES_ORDER_SRV/A_SalesOrder('{SalesOrder}')",
+    "backend": "S4_CLOUD",
+    "access": "read",
+    "risk": "low",
+    "scope": "sales.read",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "SalesOrder": {
+          "type": "string",
+          "pattern": "^[0-9]{1,10}$",
+          "x-in": "path"
+        },
+        "$expand": {
+          "type": "string",
+          "default": "to_Item,to_Item/to_PricingElement",
+          "x-in": "query"
+        },
+        "$format": {
+          "type": "string",
+          "default": "json",
+          "x-in": "query"
+        }
+      },
+      "required": [
+        "SalesOrder"
+      ],
+      "additionalProperties": true
+    },
+    "deprecated": false,
+    "tags": [
+      "sales order",
+      "read back",
+      "pricing",
+      "items"
+    ],
+    "csrf_path": "",
+    "response_fields": [],
+    "post_hint": "",
+    "example_params": null
+  },
+  {
+    "api_id": "list_billing_documents",
+    "version": "1",
+    "domain": "Sales",
+    "summary": "List, search, or get the latest N billing documents / invoices (OData V4 API_BILLINGDOCUMENT) using $top, $skip, $filter, $orderby, and $select. Use when the user asks to list invoices, show recent billing documents, or search without a billing document ID. Do NOT use to create an invoice (use create_billing_document).",
+    "examples": [
+      "get latest 10 billing documents",
+      "list recent invoices",
+      "show billing documents"
+    ],
+    "method": "GET",
+    "path": "/sap/opu/odata4/sap/api_billingdocument/srvd_a2x/sap/billingdocument/0001/BillingDocument",
+    "backend": "S4_CLOUD",
+    "access": "read",
+    "risk": "low",
+    "scope": "sales.read",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "$top": {
+          "type": "integer",
+          "default": 10,
+          "x-in": "query"
+        },
+        "$skip": {
+          "type": "integer",
+          "x-in": "query"
+        },
+        "$filter": {
+          "type": "string",
+          "x-in": "query"
+        },
+        "$orderby": {
+          "type": "string",
+          "x-in": "query"
+        },
+        "$select": {
+          "type": "string",
+          "x-in": "query"
+        },
+        "$expand": {
+          "type": "string",
+          "x-in": "query"
+        },
+        "$count": {
+          "type": "boolean",
+          "x-in": "query"
+        }
+      },
+      "required": [],
+      "additionalProperties": true
+    },
+    "deprecated": false,
+    "tags": [
+      "invoice",
+      "billing",
+      "list",
+      "recent",
+      "latest",
+      "API_BILLINGDOCUMENT"
+    ],
+    "csrf_path": "",
+    "response_fields": [],
+    "post_hint": "",
+    "example_params": null
+  },
+  {
+    "api_id": "create_billing_document",
+    "version": "1",
+    "domain": "Sales",
+    "summary": "Create an invoice (billing document) from an existing sales order or outbound delivery via the bound action CreateFromSDDocument (OData V4 API_BILLINGDOCUMENT). Use when the user asks to bill or invoice sales order 1033 or a delivery. Do NOT use to create the sales order itself. The order must be complete, priced and not blocked for billing, a 0.00 order may produce no billing document.",
+    "examples": [
+      "create invoice for sales order 1033",
+      "bill order 1033",
+      "generate billing document from delivery"
+    ],
+    "method": "POST",
+    "path": "/sap/opu/odata4/sap/api_billingdocument/srvd_a2x/sap/billingdocument/0001/BillingDocument/SAP__self.CreateFromSDDocument",
+    "backend": "S4_CLOUD",
+    "access": "write",
+    "risk": "high",
+    "scope": "sales.write",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "_Reference": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "SDDocument"
+            ]
+          },
+          "x-in": "body"
+        }
+      },
+      "required": [
+        "_Reference"
+      ],
+      "additionalProperties": false
+    },
+    "deprecated": false,
+    "tags": [
+      "invoice",
+      "billing",
+      "VF01",
+      "CreateFromSDDocument",
+      "API_BILLINGDOCUMENT"
+    ],
+    "csrf_path": "/sap/opu/odata4/sap/api_billingdocument/srvd_a2x/sap/billingdocument/0001/BillingDocument",
+    "response_fields": [],
+    "post_hint": "If no billing document was produced, check with get_sales_order that the order has items, prices and no billing block.",
+    "example_params": {
+      "_Reference": [
+        {
+          "SDDocument": "1033"
+        }
+      ]
+    }
+  },
+  {
+    "api_id": "list_business_partners",
+    "version": "1",
+    "domain": "Master Data",
+    "summary": "List, search, or get the latest N business partners / suppliers / customers (OData V2 API_BUSINESS_PARTNER) using $top, $skip, $filter, $orderby, and $select. Use when the user asks to list vendors, suppliers, or business partners without a specific ID. Do NOT use to create a supplier (use create_business_partner_supplier).",
+    "examples": [
+      "get latest 10 business partners",
+      "list recent suppliers",
+      "show vendors"
+    ],
+    "method": "GET",
+    "path": "/sap/opu/odata/sap/API_BUSINESS_PARTNER/A_BusinessPartner",
+    "backend": "S4_CLOUD",
+    "access": "read",
+    "risk": "low",
+    "scope": "masterdata.read",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "$top": {
+          "type": "integer",
+          "default": 10,
+          "x-in": "query"
+        },
+        "$skip": {
+          "type": "integer",
+          "x-in": "query"
+        },
+        "$filter": {
+          "type": "string",
+          "x-in": "query"
+        },
+        "$orderby": {
+          "type": "string",
+          "x-in": "query"
+        },
+        "$select": {
+          "type": "string",
+          "x-in": "query"
+        },
+        "$expand": {
+          "type": "string",
+          "x-in": "query"
+        },
+        "$inlinecount": {
+          "type": "string",
+          "enum": [
+            "allpages",
+            "none"
+          ],
+          "x-in": "query"
+        }
+      },
+      "required": [],
+      "additionalProperties": true
+    },
+    "deprecated": false,
+    "tags": [
+      "supplier",
+      "vendor",
+      "business partner",
+      "list",
+      "recent",
+      "latest",
+      "API_BUSINESS_PARTNER"
+    ],
+    "csrf_path": "",
+    "response_fields": [],
+    "post_hint": "",
+    "example_params": null
+  },
+  {
+    "api_id": "create_business_partner_supplier",
+    "version": "1",
+    "domain": "Master Data",
+    "summary": "Create a NEW organization business partner with supplier roles, address, GSTIN, company code and purchasing org data (OData V2 API_BUSINESS_PARTNER). Use when the user asks to onboard or create a vendor or supplier. Do NOT use for customers or to change existing partners. Rules learned in testing: category 2 (organization), grouping BP02, roles FLVN00 and FLVN01, reconciliation account 21100000, calculation schema group 01, company code and purchasing org AA00; omit to_BusinessPartnerBank unless the bank key already exists in Manage Banks.",
+    "examples": [
+      "create supplier Test data for Portal 01",
+      "onboard a new vendor with GSTIN",
+      "create a business partner with supplier role"
+    ],
+    "method": "POST",
+    "path": "/sap/opu/odata/sap/API_BUSINESS_PARTNER/A_BusinessPartner",
+    "backend": "S4_CLOUD",
+    "access": "write",
+    "risk": "high",
+    "scope": "masterdata.write",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "BusinessPartnerCategory": {
+          "type": "string",
+          "enum": [
+            "1",
+            "2"
+          ],
+          "description": "1 person, 2 organization. Do not use 3.",
+          "x-in": "body"
+        },
+        "BusinessPartnerGrouping": {
+          "type": "string",
+          "description": "Use BP02 (supplier account group SUPL); ZDOM is a customer grouping",
+          "x-in": "body"
+        },
+        "OrganizationBPName1": {
+          "type": "string",
+          "maxLength": 40,
+          "x-in": "body"
+        },
+        "OrganizationBPName2": {
+          "type": "string",
+          "x-in": "body"
+        },
+        "OrganizationBPName3": {
+          "type": "string",
+          "x-in": "body"
+        },
+        "SearchTerm1": {
+          "type": "string",
+          "x-in": "body"
+        },
+        "CorrespondenceLanguage": {
+          "type": "string",
+          "x-in": "body"
+        },
+        "to_BusinessPartnerRole": {
+          "type": "object",
+          "required": [
+            "results"
+          ],
+          "x-in": "body"
+        },
+        "to_BusinessPartnerAddress": {
+          "type": "object",
+          "x-in": "body"
+        },
+        "to_BusinessPartnerTax": {
+          "type": "object",
+          "x-in": "body"
+        },
+        "to_BusinessPartnerBank": {
+          "type": "object",
+          "x-in": "body"
+        },
+        "to_Supplier": {
+          "type": "object",
+          "x-in": "body"
+        }
+      },
+      "required": [
+        "BusinessPartnerCategory",
+        "BusinessPartnerGrouping",
+        "OrganizationBPName1",
+        "to_BusinessPartnerRole"
+      ],
+      "additionalProperties": false
+    },
+    "deprecated": false,
+    "tags": [
+      "supplier",
+      "vendor",
+      "business partner",
+      "BP",
+      "XK01",
+      "API_BUSINESS_PARTNER"
+    ],
+    "csrf_path": "/sap/opu/odata/sap/API_BUSINESS_PARTNER/A_BusinessPartner",
+    "response_fields": [
+      "BusinessPartner",
+      "BusinessPartnerCategory",
+      "BusinessPartnerGrouping",
+      "OrganizationBPName1",
+      "to_Supplier.Supplier",
+      "to_BusinessPartnerAddress"
+    ],
+    "post_hint": "The supplier number equals the BusinessPartner number.",
+    "example_params": {
+      "BusinessPartnerCategory": "2",
+      "BusinessPartnerGrouping": "BP02",
+      "OrganizationBPName1": "Test data for Portal 01",
+      "OrganizationBPName2": "Portal01",
+      "OrganizationBPName3": "",
+      "SearchTerm1": "portal",
+      "CorrespondenceLanguage": "EN",
+      "to_BusinessPartnerRole": {
+        "results": [
+          {
+            "BusinessPartnerRole": "FLVN00"
+          },
+          {
+            "BusinessPartnerRole": "FLVN01"
+          }
+        ]
+      },
+      "to_BusinessPartnerAddress": {
+        "results": [
+          {
+            "Country": "IN",
+            "Region": "OD",
+            "CityName": "Rourkela",
+            "PostalCode": "756124",
+            "StreetName": "Kalunga",
+            "StreetPrefixName": "ROAD-3",
+            "AdditionalStreetPrefixName": "FLOOR 3",
+            "Language": "EN",
+            "to_PhoneNumber": {
+              "results": [
+                {
+                  "PhoneNumber": "9040903014",
+                  "IsDefaultPhoneNumber": true
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "to_BusinessPartnerTax": {
+        "results": [
+          {
+            "BPTaxType": "IN3",
+            "BPTaxNumber": "29AACFM9917G1ZY"
+          }
+        ]
+      },
+      "to_Supplier": {
+        "BusinessPartnerPanNumber": "DJAPP3645H",
+        "PostingIsBlocked": false,
+        "PaymentIsBlockedForSupplier": false,
+        "PurchasingIsBlocked": false,
+        "to_SupplierCompany": {
+          "results": [
+            {
+              "CompanyCode": "AA00",
+              "ReconciliationAccount": "21100000",
+              "PaymentTerms": "0001",
+              "PaymentMethodsList": "T",
+              "HouseBank": "KMB13"
+            }
+          ]
+        },
+        "to_SupplierPurchasingOrg": {
+          "results": [
+            {
+              "PurchasingOrganization": "AA00",
+              "PurchaseOrderCurrency": "INR",
+              "PaymentTerms": "0001",
+              "PurchasingGroup": "001",
+              "CalculationSchemaGroupCode": "01",
+              "IncotermsClassification": "FOB",
+              "IncotermsLocation1": "Free On Board",
+              "InvoiceIsGoodsReceiptBased": true,
+              "InvoiceIsMMServiceEntryBased": true,
+              "SuplrPurgOrgIsRlvtForPriceDetn": true,
+              "SupplierRespSalesPersonName": "Chandan",
+              "SupplierPhoneNumber": "9040903014"
+            }
+          ]
+        }
+      }
+    }
+  }
+]

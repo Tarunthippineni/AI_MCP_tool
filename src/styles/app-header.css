@@ -1,0 +1,219 @@
+.app-header {
+  width: 100%;
+  height: 56px;
+  min-height: 56px;
+  max-height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 16px;
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--no-border, rgba(15, 23, 42, 0.1));
+  background: var(--no-surface, rgba(255, 255, 255, 0.86));
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  z-index: 40;
+  flex-shrink: 0;
+}
+
+.app-header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+
+.app-header-icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid var(--no-border, rgba(15, 23, 42, 0.12));
+  background: transparent;
+  color: var(--text-primary, inherit);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 0;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.app-header-icon-btn:hover {
+  background: var(--no-pill-neutral-bg, rgba(15, 23, 42, 0.06));
+}
+
+.app-header-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  background: transparent;
+  color: var(--text-primary, inherit);
+  padding: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.app-header-logo {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  flex-shrink: 0;
+}
+
+.app-header-title {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text-primary, inherit);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.app-header-divider {
+  width: 1px;
+  height: 20px;
+  background: var(--no-border, rgba(15, 23, 42, 0.14));
+  flex-shrink: 0;
+}
+
+.app-header-model-wrap {
+  min-width: 0;
+  flex: 0 1 240px;
+  max-width: 240px;
+  display: flex;
+  align-items: center;
+}
+
+.app-header-model-select,
+.app-header-model-pill,
+.app-header-model-empty {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  border-radius: 999px;
+  border: 1px solid var(--no-border, rgba(15, 23, 42, 0.14));
+  background: var(--no-pill-neutral-bg, rgba(15, 23, 42, 0.04));
+  color: var(--text-primary, inherit);
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 0 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+
+.app-header-model-select {
+  cursor: pointer;
+}
+
+.app-header-model-pill,
+.app-header-model-empty {
+  display: inline-flex;
+  align-items: center;
+}
+
+.app-header-model-empty {
+  color: var(--text-muted, #64748b);
+  cursor: pointer;
+}
+
+.app-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.app-header-btn {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--no-border, rgba(15, 23, 42, 0.14));
+  background: transparent;
+  color: var(--text-primary, inherit);
+  font-size: 12.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.app-header-btn:hover {
+  background: var(--no-pill-neutral-bg, rgba(15, 23, 42, 0.06));
+}
+
+.app-header-btn.is-active {
+  background: var(--no-obsidian, #111827);
+  color: var(--no-obsidian-text, #ffffff);
+  border-color: transparent;
+}
+
+/* Settings Tab Bar */
+.settings-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.settings-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--no-border, rgba(15, 23, 42, 0.14));
+  background: transparent;
+  color: var(--text-primary, inherit);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.settings-tab-btn.is-active {
+  background: var(--no-obsidian, #111827);
+  color: var(--no-obsidian-text, #ffffff);
+  border-color: transparent;
+}
+
+@media (max-width: 900px) {
+  .app-header-model-wrap {
+    flex-basis: 200px;
+    max-width: 200px;
+  }
+}
+
+@media (max-width: 640px) {
+  .app-header {
+    gap: 8px;
+    padding: 0 12px;
+  }
+
+  .app-header-left {
+    gap: 8px;
+  }
+
+  .app-header-model-wrap {
+    flex-basis: 120px;
+    max-width: 120px;
+  }
+
+  .app-header-btn {
+    padding: 0 10px;
+    font-size: 12px;
+  }
+}

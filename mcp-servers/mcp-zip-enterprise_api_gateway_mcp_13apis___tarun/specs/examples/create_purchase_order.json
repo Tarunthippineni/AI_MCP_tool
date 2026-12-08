@@ -1,0 +1,61 @@
+{
+  "PurchaseOrderType": "ZSER",
+  "PurchaseOrderDate": "2026-11-26",
+  "Language": "EN",
+  "CompanyCode": "AA00",
+  "PurchasingOrganization": "AA00",
+  "PurchasingGroup": "001",
+  "Supplier": "1000034",
+  "InvoicingParty": "1000034",
+  "PaymentTerms": "0001",
+  "DocumentCurrency": "INR",
+  "ExchangeRate": 1.0,
+  "ExchangeRateIsFixed": false,
+  "TaxReturnCountry": "IN",
+  "VATRegistrationCountry": "IN",
+  "MsgOnGoodsReceiptIsRequested": false,
+  "ItemNumberIntervalForSubItems": "1",
+  "_PurchaseOrderItem": [
+    {
+      "PurchaseOrderItem": "10",
+      "PurchaseOrderItemText": "Pest control",
+      "ProductTypeCode": "2",
+      "MaterialGroup": "P003",
+      "CompanyCode": "AA00",
+      "Plant": "AA01",
+      "OrderQuantity": 1,
+      "PurchaseOrderQuantityUnit": "EA",
+      "OrderPriceUnit": "EA",
+      "OrderPriceUnitToOrderUnitNmrtr": 1,
+      "OrdPriceUnitToOrderUnitDnmntr": 1,
+      "NetPriceAmount": 10000.0,
+      "NetPriceQuantity": 1,
+      "DocumentCurrency": "INR",
+      "AccountAssignmentCategory": "K",
+      "TaxCode": "IS",
+      "GoodsReceiptIsExpected": true,
+      "InvoiceIsExpected": true,
+      "InvoiceIsGoodsReceiptBased": true,
+      "PriceIsToBePrinted": true,
+      "_PurchaseOrderScheduleLineTP": [
+        {
+          "ScheduleLine": "1",
+          "ScheduleLineDeliveryDate": "2026-12-10",
+          "PerformancePeriodStartDate": "2026-12-10",
+          "PerformancePeriodEndDate": "2026-12-10",
+          "ScheduleLineOrderQuantity": 1,
+          "PurchaseOrderQuantityUnit": "EA"
+        }
+      ],
+      "_PurOrdAccountAssignment": [
+        {
+          "AccountAssignmentNumber": "1",
+          "GLAccount": "10010000",
+          "ControllingArea": "A000",
+          "Quantity": 1,
+          "OrderQuantityUnit": "EA"
+        }
+      ]
+    }
+  ]
+}

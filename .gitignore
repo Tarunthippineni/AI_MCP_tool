@@ -1,0 +1,44 @@
+# Dependencies & Build
+node_modules/
+dist/
+build/
+.vite/
+*.tsbuildinfo
+
+# Environment, Local Databases & Encrypted Credential Vault (never commit)
+.env
+*.env
+.env.*
+!.env.example
+default-env.json
+.secure/
+data/
+*.pem
+*.key
+*.p12
+*.pfx
+*credentials*.json
+*service-account*.json
+secrets/
+*.db
+*.db-wal
+*.db-shm
+
+# Python & MCP server local artifacts
+.venv/
+venv/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+
+# Logs, Eval & Test Artifacts
+coverage/
+playwright-report/
+test-results/
+eval/results/
+*.log
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+.vscode/settings.json

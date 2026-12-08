@@ -1,0 +1,65 @@
+{
+  "xsappname": "enterprise-api-gateway",
+  "tenant-mode": "dedicated",
+  "scopes": [
+    {
+      "name": "$XSAPPNAME.masterdata.read",
+      "description": "Masterdata Read"
+    },
+    {
+      "name": "$XSAPPNAME.masterdata.write",
+      "description": "Masterdata Write"
+    },
+    {
+      "name": "$XSAPPNAME.procurement.read",
+      "description": "Procurement Read"
+    },
+    {
+      "name": "$XSAPPNAME.procurement.write",
+      "description": "Procurement Write"
+    },
+    {
+      "name": "$XSAPPNAME.sales.read",
+      "description": "Sales Read"
+    },
+    {
+      "name": "$XSAPPNAME.sales.write",
+      "description": "Sales Write"
+    }
+  ],
+  "role-templates": [
+    {
+      "name": "MasterDataViewer",
+      "scope-references": [
+        "$XSAPPNAME.masterdata.read"
+      ]
+    },
+    {
+      "name": "MasterDataSteward",
+      "scope-references": [
+        "$XSAPPNAME.masterdata.read",
+        "$XSAPPNAME.masterdata.write"
+      ]
+    },
+    {
+      "name": "ProcurementBuyer",
+      "scope-references": [
+        "$XSAPPNAME.procurement.read",
+        "$XSAPPNAME.procurement.write"
+      ]
+    },
+    {
+      "name": "SalesProcessor",
+      "scope-references": [
+        "$XSAPPNAME.sales.read",
+        "$XSAPPNAME.sales.write"
+      ]
+    }
+  ],
+  "oauth2-configuration": {
+    "redirect-uris": [
+      "https://*.claude.ai/**",
+      "http://localhost:*/**"
+    ]
+  }
+}
