@@ -3,8 +3,8 @@
 Two backends behind one interface:
   * LocalCatalog  - JSON file, BM25 + hashed bag-of-words "embedding". Zero dependencies
                     on external services; used for dev, CI eval and as a fallback.
-  * HanaCatalog   - SAP HANA Cloud Vector Engine (REAL_VECTOR + COSINE_SIMILARITY) with
-                    embeddings from SAP AI Core / GenAI Hub. Needs `hdbcli`.
+  * HanaCatalog   - Enterprise Vector Engine (REAL_VECTOR + COSINE_SIMILARITY) with
+                    embeddings from an AI embedding deployment. Needs `hdbcli`.
 
 Both fuse the vector and keyword rankings with Reciprocal Rank Fusion (RRF).
 """

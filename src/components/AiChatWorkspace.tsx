@@ -42,7 +42,7 @@ export function AiChatWorkspace({
   const progressSlowHint =
     looksLikeGreeting || !hasBusinessSources
       ? 'The model provider is taking a moment to respond.'
-      : 'Looking up business apps (SAP, MCP tools) can take a little longer.';
+      : 'Looking up enterprise apps (APIs, MCP tools) can take a little longer.';
 
   const handleSubmit = (textToSend: string) => {
     if (!textToSend.trim() || loading) return;

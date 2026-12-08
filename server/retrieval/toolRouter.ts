@@ -7,7 +7,7 @@
  *    so the model is never blinded by a keyword miss.
  *  - Large toolset -> core tools (knowledge search / analytics / skill loader) are always kept,
  *    plus the top-K business tools ranked by weighted lexical matching (tool name, provider,
- *    description, parameter names) with SAP / enterprise synonym expansion and IDF weighting.
+ *    description, parameter names) with enterprise synonym expansion and IDF weighting.
  *  - Never returns zero tools when business tools exist, unless the message is a trivial greeting.
  *
  * Pure and deterministic: no I/O, so it is unit-testable and reused by the HITL resume path.
@@ -47,7 +47,7 @@ export interface ToolRoutingInput {
   forceTools?: boolean;
   /**
    * Registry names of tools that belong to a connected enterprise API gateway (servers exposing
-   * search_apis + execute_api). When the message is an SAP business-data question, ONLY these
+   * search_apis + execute_api). When the message is an enterprise business-data question, ONLY these
    * tools (plus load_skill) are offered, so the model cannot wander into empty RAG/analytics.
    */
   gatewayToolNames?: string[];
@@ -89,7 +89,7 @@ const STOPWORDS = new Set([
 ]);
 
 /**
- * Enterprise / SAP synonym groups. Every token in a group expands to the whole group, so
+ * Enterprise synonym groups. Every token in a group expands to the whole group, so
  * "supplier" finds a tool described as "vendor master", "PO" finds "purchase order", etc.
  */
 const SYNONYM_GROUPS: string[][] = [
@@ -253,7 +253,7 @@ export function scoreTools(message: string, tools: RoutableTool[]): Array<{ name
   const indexed = tools.map(indexTool);
   const messageVec = computeHashEmbedding(message);
 
-  // Inverse document frequency across tools: tokens shared by every tool (e.g. "sap") count less.
+  // Inverse document frequency across tools: tokens shared by every tool (e.g. "api") count less.
   const df = new Map<string, number>();
   for (const it of indexed) {
     const all = new Set<string>();
@@ -272,7 +272,7 @@ export function scoreTools(message: string, tools: RoutableTool[]): Array<{ name
       if (best > 0) score += best * qw * idf(qt);
     }
 
-    // Sharpen exact structural identifier matching for SAP Project / WBS / PO IDs
+    // Sharpen exact structural identifier matching for Enterprise Project / WBS / PO IDs
     const haystack = `${it.tool.name} ${it.tool.description}`.toLowerCase();
     if (wantsPo && /purchase.?order/i.test(haystack)) {
       score += 7.0;
@@ -327,7 +327,7 @@ export async function rankToolsWithEmbeddingProvider(
   }
 }
 
-/** Business objects the SAP API gateway serves; used to route a question to the gateway tools. */
+/** Business objects the enterprise API gateway serves; used to route a question to the gateway tools. */
 const SAP_DATA_PATTERN = new RegExp(
   [
     '\\bsales\\s*orders?\\b', '\\bpurchase\\s*orders?\\b', '\\bpos?\\b', '\\borders?\\b',
@@ -339,7 +339,7 @@ const SAP_DATA_PATTERN = new RegExp(
   'i',
 );
 
-/** True when the message asks about SAP business data that a connected gateway can answer live. */
+/** True when the message asks about enterprise business data that a connected gateway can answer live. */
 export function isSapDataQuestion(message: string): boolean {
   return SAP_DATA_PATTERN.test(message || '');
 }
@@ -364,7 +364,7 @@ export function selectToolsForTurn(input: ToolRoutingInput): ToolRoutingResult {
     return { mode: 'greeting', selected: [], scores: [] };
   }
 
-  // SAP business-data question + a connected gateway: offer only the gateway tools (and the
+  // Enterprise business-data question + a connected gateway: offer only the gateway tools (and the
   // skill loader, so e.g. a charts skill can still be used). Live data beats synced copies.
   const gatewayNames = new Set(input.gatewayToolNames ?? []);
   if (gatewayNames.size > 0 && isSapDataQuestion(input.message)) {

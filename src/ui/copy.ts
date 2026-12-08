@@ -85,7 +85,7 @@ function formatRecordCount(exec: ToolExecutionBadge): string {
 }
 
 /**
- * One plain-language line per tool call, e.g. "Checked SAP Enterprise Projects · 12 records · just now".
+ * One plain-language line per tool call, e.g. "Checked Enterprise Projects · 12 records · just now".
  * `at` is when the answer arrived (the message timestamp); defaults to "just now".
  */
 export function formatPlainExecutionRow(exec: ToolExecutionBadge, at?: string): string {
@@ -260,13 +260,13 @@ export function buildDynamicSuggestedPrompts(snapshot: WorkspaceSnapshot): strin
   const prompts: string[] = [];
 
   // Only suggest project prompts when a connected source really exposes projects. Matching on
-  // "sap" alone suggested projects for SAP sales-order / business-partner sources that have none.
+  // "sap" alone suggested enterprise projects for sales-order / business-partner sources that have none.
   const hasSapProjects =
     activeMcps.some((m) => /project/i.test(m.name) || m.tools.some((t) => /project/i.test(t.name))) ||
     activeApis.some((a) => /project/i.test(a.name) || /project/i.test(a.toolName ?? ''));
 
   if (hasSapProjects) {
-    prompts.push('List active SAP enterprise projects');
+    prompts.push('List active enterprise projects');
     prompts.push('Count projects by processing status');
   }
 

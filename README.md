@@ -1,6 +1,6 @@
-# Universal AI Chat Workspace
+# Universal AI Chat & Enterprise MCP/API Testing Workspace
 
-A standalone, provider-agnostic AI chat web application featuring an Apple Frosted Matte Glass full-screen workspace, movable floating mini window, encrypted local credential vault (`./.secure/`), dynamic **Data APIs** execution across all HTTP methods, and a multi-**MCP Server** manager with drag-and-drop file ingestion.
+A standalone, provider-agnostic AI chat and enterprise testing web application for connecting to any enterprise application and testing MCP servers and REST/OData APIs with an LLM. Features an Apple Frosted Matte Glass full-screen workspace, movable floating mini window, encrypted local credential vault (`./.secure/`), dynamic **Data APIs** execution across all HTTP methods, and a multi-**MCP Server** manager with drag-and-drop file ingestion.
 
 ---
 

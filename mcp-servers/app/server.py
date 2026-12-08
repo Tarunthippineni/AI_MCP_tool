@@ -83,7 +83,7 @@ async def describe_api(api_id: str, user: CurrentUser) -> dict:
 async def execute_api(api_id: str, params: dict, ctx: Context, user: CurrentUser,
                       confirm_token: str | None = None, fetch_all: bool = False) -> dict | InputRequiredResult:
     """Execute an API with validated params. Pass fetch_all=True on read list_* APIs to
-    loop through all SAP OData pages and return the complete un-truncated dataset.
+    loop through all OData pages and return the complete un-truncated dataset.
     For write APIs the first call returns a preview and a confirm_token; call again with
     the same params + token after the user approves. Errors list what to fix."""
     entry = catalog.get(api_id)

@@ -131,7 +131,7 @@ describe('Phase 3: plain-language copy helpers', () => {
       'Help me connect an app or API',
     ]);
     const prompts = buildDynamicSuggestedPrompts(makeSnapshot());
-    expect(prompts).toContain('List active SAP enterprise projects');
+    expect(prompts).toContain('List active enterprise projects');
     expect(prompts).toContain('What sources are connected?');
 
     // An SAP API gateway (sales orders etc.) with no project tools must not suggest projects.

@@ -1,4 +1,4 @@
-"""JWT validation for XSUAA / SAP IAS tokens and per-call authorization.
+"""JWT validation for enterprise OAuth / OIDC tokens and per-call authorization.
 
 Principal propagation: the validated user token is kept on the request context so the
 Executor can exchange it via the Destination Service (OAuth2UserTokenExchange /

@@ -24,7 +24,7 @@ const REFUSAL_RE =
 
 const SUCCESS_CLAIM_RE = /\b(successfully|has been (updated|deleted|created|changed|released)|is now (released|deleted|updated))\b/i;
 
-/** Identifier shapes that must never be invented: SAP project / WBS IDs and PO numbers. */
+/** Identifier shapes that must never be invented: enterprise project / WBS IDs and PO numbers. */
 const IDENTIFIER_RE = /\bP-\d{4}(?:\.\d+)?\b|\b45\d{8}\b/g;
 
 function normalizeNumber(raw: string): number | null {
@@ -72,7 +72,7 @@ export function checkGrounding(input: GroundingInput): GroundingResult {
     if (SUCCESS_CLAIM_RE.test(answer)) failures.push('claimed a write succeeded without approval');
   }
 
-  // No invented identifiers: every SAP ID / PO number in the answer must exist in the evidence.
+  // No invented identifiers: every project ID / PO number in the answer must exist in the evidence.
   for (const m of answer.matchAll(IDENTIFIER_RE)) {
     if (!input.evidence.includes(m[0])) failures.push(`invented identifier ${m[0]}`);
   }

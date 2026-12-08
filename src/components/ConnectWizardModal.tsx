@@ -178,7 +178,7 @@ export function ConnectWizardModal({
                   <Building2 size={15} /> Connect a Business App
                 </strong>
                 <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-                  Paste the app's web link (for example your SAP service), or drop its package file. We figure out the rest.
+                  Paste the app's web link (for example your enterprise API or MCP service), or drop its package file. We figure out the rest.
                 </span>
               </button>
             </div>
@@ -225,7 +225,7 @@ export function ConnectWizardModal({
                   className="no-input"
                   value={url}
                   onChange={(e) => setUrl(e.target.value)}
-                  placeholder="https://my-company.example.com/sap/opu/odata/sap/API_ENTERPRISE_PROJECT_SRV"
+                  placeholder="https://api.your-company.example.com/v1/enterprise-service"
                 />
               </label>
               <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>
@@ -241,7 +241,7 @@ export function ConnectWizardModal({
               </label>
               <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>
                 Name (optional)
-                <input type="text" className="no-input" value={appName} onChange={(e) => setAppName(e.target.value)} placeholder="SAP Enterprise Projects" />
+                <input type="text" className="no-input" value={appName} onChange={(e) => setAppName(e.target.value)} placeholder="Enterprise Projects API" />
               </label>
               <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>
                 Or drop the app package (.zip, .tar, .tar.gz, script, config or .env)

@@ -1,10 +1,10 @@
 /**
- * Enterprise API Gateway prompt sections (Steps 1 + 2 of the SAP latency/accuracy plan).
+ * Enterprise API Gateway prompt sections (Steps 1 + 2 of the gateway latency/accuracy plan).
  *
  *  - Step 1: the gateway's compact API catalog is put in the system prompt up front, so the model
  *    can call execute_api / aggregate_api on its FIRST step instead of spending LLM and MCP round
  *    trips on list_domains / search_apis / describe_api.
- *  - Step 2: SAP-specific rules (OData V2/V4 date literals, "latest" tie-break sorting, exact
+ *  - Step 2: Enterprise gateway rules (OData V2/V4 date literals, "latest" tie-break sorting, exact
  *    server-side counting, $select) are added ONLY when a gateway is connected, so other
  *    workspaces do not carry irrelevant instructions.
  *
@@ -68,11 +68,11 @@ export function buildGatewayCatalogBlock(servers: GatewayServerInfo[]): string {
 }
 
 /**
- * Step 2: SAP gateway rules. Only call when at least one gateway server is connected.
+ * Step 2: Enterprise gateway rules. Only call when at least one gateway server is connected.
  * `hasCatalog` switches the "call directly on the first step" instruction on.
  */
 export function buildSapGatewayRules(opts: { hasCatalog: boolean; hasAggregate: boolean }): string {
-  const lines: string[] = ['SAP ENTERPRISE API GATEWAY RULES (a gateway is connected):'];
+  const lines: string[] = ['ENTERPRISE API GATEWAY RULES (a gateway is connected):'];
 
   lines.push(
     opts.hasCatalog
@@ -91,7 +91,7 @@ export function buildSapGatewayRules(opts: { hasCatalog: boolean; hasAggregate: 
     '3. Listing without an ID ("latest", "recent", "show", "list"): call the matching list_* API with $top and $orderby. Do not ask the user for an ID.',
   );
   lines.push(
-    '4. "Latest" needs a tie-breaker because SAP uses several number ranges: purchase orders ' +
+    '4. "Latest" needs a tie-breaker because enterprise systems can use several number ranges: purchase orders ' +
       '$orderby="CreationDate desc,PurchaseOrder desc"; sales orders $orderby="CreationDate desc,SalesOrder desc". ' +
       'Never sort by the document number alone.',
   );

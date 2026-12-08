@@ -170,7 +170,7 @@ export const IngestMcpFilesSchema = z.object({
 });
 
 const MCP_TIMEOUT_MS = 20_000;
-/** SAP OData / gateway tools can legitimately take 20-40 s; override with MCP_CALL_TIMEOUT_MS. */
+/** Enterprise OData / gateway tools can legitimately take 20-40 s; override with MCP_CALL_TIMEOUT_MS. */
 const MCP_CALL_TIMEOUT_MS = (() => {
   const n = Number(process.env.MCP_CALL_TIMEOUT_MS);
   return Number.isFinite(n) && n >= 5_000 ? Math.min(180_000, Math.floor(n)) : 45_000;
@@ -394,7 +394,7 @@ export function extractZipEntries(zipBuffer: Buffer): Array<{ relPath: string; d
 
 /**
  * Strips a single shared top-level wrapper folder
- * (e.g. sap-enterprise-project-mcp/src/index.js -> src/index.js, or npm-pack "package/...").
+ * (e.g. enterprise-project-mcp/src/index.js -> src/index.js, or npm-pack "package/...").
  */
 function stripCommonRootFolder(
   rawEntries: Array<{ rawPath: string; data: Buffer }>,
@@ -781,7 +781,7 @@ export function inspectExtractedProject(
     }
   }
 
-  // Build SAP / OData Inside Data APIs cleanly when an OData service is detected
+  // Build Enterprise / OData Inside Data APIs cleanly when an OData service is detected
   // (Skip duplicate standalone OData stubs when a Gateway catalog.json already defines the APIs.)
   const isSapOdata =
     catalogApis.length === 0 &&

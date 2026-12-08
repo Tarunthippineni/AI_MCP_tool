@@ -20,7 +20,7 @@ from app.server import catalog, executor, mcp  # noqa: E402
 EX = pathlib.Path(__file__).parent.parent / "specs" / "examples"
 EXAMPLES = {p.stem: json.loads(p.read_text()) for p in EX.glob("*.json")}
 CALLS: list[httpx.Request] = []
-BIG = {f"Field{i}": "" for i in range(300)}  # S/4 returns hundreds of empty fields
+BIG = {f"Field{i}": "" for i in range(300)}  # backend returns hundreds of empty fields
 
 
 def fake_s4(request: httpx.Request) -> httpx.Response:
@@ -379,7 +379,7 @@ async def test_explicit_top_paginates_above_default_page_size_and_server_capped_
         CALLS.append(request)
         top = int(request.url.params.get("$top", "500"))
         skip = int(request.url.params.get("$skip", "0"))
-        # Simulate SAP capping a single response at 100 rows even when larger $top is requested.
+        # Simulate backend capping a single response at 100 rows even when larger $top is requested.
         cap = min(top, 100)
         return httpx.Response(
             200,

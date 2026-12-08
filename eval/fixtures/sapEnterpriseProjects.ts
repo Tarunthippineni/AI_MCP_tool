@@ -1,5 +1,5 @@
 /**
- * Deterministic SAP Enterprise Project fixtures for the offline evaluation harness.
+ * Deterministic Enterprise Project fixtures for the offline evaluation harness.
  *
  * Mirrors the shape of API_ENTERPRISE_PROJECT_SRV (OData V2, `{ d: { results } }`) served by
  * mcp-servers/mcp-zip-sap_enterprise_project_mcp, plus the tool names/descriptions that server
@@ -160,7 +160,7 @@ function mcpTool(
   };
 }
 
-/** SAP Enterprise Project MCP tools (names/descriptions mirror the real server) + 2 Data APIs. */
+/** Enterprise Project MCP tools (names/descriptions mirror a real server) + 2 Data APIs. */
 export function buildSapTools(): FixtureTool[] {
   return [
     mcpTool(

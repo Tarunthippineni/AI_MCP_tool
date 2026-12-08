@@ -1,4 +1,4 @@
-# enterprise-api-gateway (MCP server for SAP BTP)
+# enterprise-api-gateway (Enterprise API Gateway MCP Server)
 
 Exposes a large API estate through 4 meta-tools instead of 100+ tools:
 `list_domains`, `search_apis`, `describe_api`, `execute_api`.
@@ -28,7 +28,7 @@ Exposes a large API estate through 4 meta-tools instead of 100+ tools:
 - `cache_ttl`/`cache_scope="private"` freshness hint; sessionless protocol, so no sticky sessions behind the CF/Kyma router.
 - Not used yet: `require_roles`/scope step-up on `AuthMiddleware` (would replace parts of `auth.py`), `UserSession`, background tasks.
 
-## S/4HANA Cloud APIs in the catalog (from "SAP S/4HANA Cloud - API Specification")
+## Enterprise Cloud APIs in the sample catalog
 | api_id | Service | Notes |
 |---|---|---|
 | create_product / get_product | API_PRODUCT 0002 (V4) | product ID must be new |
@@ -66,10 +66,10 @@ Implemented and tested locally (mock backend): meta-tools, hybrid search, schema
 two-step write confirmation bound to user+params, retries on GET only, circuit breaker,
 rate limit, idempotency key, response shaping, audit log.
 
-Needs your BTP tenant to finish and verify (not testable from here):
+Needs your cloud destination / vector backend to finish and verify (not testable from here):
 - `HanaCatalog.embed()` -> call your AI Core / GenAI Hub embedding deployment; `--hana` upsert in the indexer
   (the local fallback uses a hashed bag-of-words stand-in, not a real embedding model)
 - Destination Service call in `resolve_destination` (token exchange headers) and Cloud Connector proxy routing for on-prem
 - XSUAA JWT path in `auth.py` (audience check, IAS variant) and MCP client OAuth discovery
-- OpenTelemetry + SAP Cloud Logging wiring, Credential Store for `CONFIRM_SECRET`
+- OpenTelemetry + cloud logging wiring, Credential Store for `CONFIRM_SECRET`
 - Replace the sample specs; build the 100-200 phrase eval set (`tests/` has a 4-case starter)

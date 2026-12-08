@@ -5,7 +5,7 @@ from fastmcp.skills.provider import SkillCatalogProvider
 
 WORKFLOW = """# Enterprise API workflow
 
-Use this when a request needs business data or an action in SAP or other backends.
+Use this when a request needs business data or an action in an enterprise backend.
 
 1. `search_apis(query, domain?)`: put the intent and any identifiers (PO numbers, supplier ids)
    in the query. If the domain is obvious, call `list_domains` once and filter.

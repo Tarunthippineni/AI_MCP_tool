@@ -139,7 +139,7 @@ function envMs(name: string, fallback: number, min: number, max: number): number
   const n = Number(process.env[name]);
   return Number.isFinite(n) && n >= min ? Math.min(max, Math.floor(n)) : fallback;
 }
-/** Per-request Gemini/OpenAI/Anthropic deadline. Tool-heavy turns (SAP/MCP) need more than 45 s. */
+/** Per-request Gemini/OpenAI/Anthropic deadline. Tool-heavy turns (API/MCP) need more than 45 s. */
 const DEFAULT_CHAT_TIMEOUT_MS = envMs('LLM_CHAT_TIMEOUT_MS', 45_000, 10_000, 300_000);
 /**
  * Max wait for the FIRST streamed chunk (text or function call). A healthy Gemini model answers in

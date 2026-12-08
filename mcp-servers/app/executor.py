@@ -32,7 +32,7 @@ audit = logging.getLogger("gateway.audit")
 
 # ------------------------------------------------------------------ helpers
 def make_client(transport=None) -> httpx.AsyncClient:
-    """Shared client that NEVER stores cookies: S/4 CSRF cookies are per user and per call and are
+    """Shared client that NEVER stores cookies: CSRF cookies are per user and per call and are
     passed explicitly, so they cannot leak between users."""
     c = httpx.AsyncClient(follow_redirects=False, transport=transport)
     c.cookies.jar.set_policy(DefaultCookiePolicy(allowed_domains=[]))
@@ -303,7 +303,7 @@ def _extract_aggregation_rows(
 
 
 class _TimingTracker:
-    """Measure BTP destination lookup, SAP HTTP calls, and server processing durations."""
+    """Measure destination lookup, backend HTTP calls, and server processing durations."""
 
     def __init__(self) -> None:
         self.t0 = time.perf_counter()

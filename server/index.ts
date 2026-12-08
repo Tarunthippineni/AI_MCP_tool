@@ -1548,7 +1548,7 @@ export function createRequestHandler(ctx: AppServerContext) {
             const isReadOnlyCall = resolveMcpCallAccessMode(args) === 'read-only';
 
             // Tool result cache: an identical read call by the same user within TOOL_CACHE_TTL_MS
-            // reuses the result instead of another MCP/SAP round trip. Writes clear the server's cache.
+            // reuses the result instead of another MCP/API round trip. Writes clear the server's cache.
             const toolCachePrefix = `mcp::${authCtx.caller.tenantId}::${item.server.id}::`;
             const toolCacheKey =
               `${toolCachePrefix}${authCtx.caller.userId}::${item.tool.name}::${canonicalToolArgs(args)}`;

@@ -18,7 +18,7 @@ triggers: [chart, graph, plot, visualize, trend, compare, comparison, top, ranki
 # Charts and analytics
 
 ## 1. Get exact numbers first
-- SAP gateway data: call \`aggregate_api\` with \`group_by\` and \`metric\` (count / sum / avg / min / max),
+- Enterprise gateway data: call \`aggregate_api\` with \`group_by\` and \`metric\` (count / sum / avg / min / max),
   plus \`sum_field\` for sums (dotted paths such as \`to_Item.NetAmount\` expand line items),
   \`filter\` for date ranges and \`top_n\` for rankings.
 - Synced workspace records: call \`analyze_records\` with \`groupBy\` and \`aggregates\`.

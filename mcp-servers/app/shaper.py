@@ -18,7 +18,7 @@ _ODATA_DATE_RE = re.compile(r"^/Date\((-?\d+)(?:[+-]\d{4})?\)/$")
 
 
 def format_odata_date(value: str) -> str:
-    """Convert SAP OData V2 `/Date(1772582400000)/` strings to `YYYY-MM-DD`."""
+    """Convert OData V2 `/Date(1772582400000)/` strings to `YYYY-MM-DD`."""
     m = _ODATA_DATE_RE.match(value.strip())
     if not m:
         return value

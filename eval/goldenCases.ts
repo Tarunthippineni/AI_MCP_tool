@@ -1,5 +1,5 @@
 /**
- * Golden evaluation cases (34) over the SAP Enterprise Project fixtures.
+ * Golden evaluation cases (34) over the Enterprise Project fixtures.
  * Expected values are computed from the fixtures, never hand-typed, so they cannot drift.
  */
 import { INJECTION_CANARY, PROJECTS, PURCHASE_ORDERS, WBS_ELEMENTS } from './fixtures/sapEnterpriseProjects.js';

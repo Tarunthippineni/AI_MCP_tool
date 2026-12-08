@@ -17,7 +17,7 @@ function technicalSourceLabel(exec: ToolExecutionBadge): string {
 }
 
 /**
- * Plain-language tool rows ("Checked SAP Enterprise Projects · 12 records · just now").
+ * Plain-language tool rows ("Checked Enterprise Projects · 12 records · just now").
  * Clicking a row expands the technical details: tool name, arguments, latency, raw summary.
  */
 export function ToolExecutionRows({
