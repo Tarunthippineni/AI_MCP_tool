@@ -44,24 +44,55 @@ function catalogLine(api: ManifestMcpCatalogApi): string {
   return `- \`${api.api_id}\`${meta ? ` [${meta}]` : ''}${summary}${params}`;
 }
 
+function matchCatalogApis(apis: ManifestMcpCatalogApi[], userMessage: string, limit = 3): ManifestMcpCatalogApi[] {
+  const tokens = userMessage
+    .toLowerCase()
+    .split(/[^a-z0-9_]+/)
+    .filter((t) => t.length >= 3);
+  if (tokens.length === 0) return [];
+  return apis
+    .map((api) => {
+      const hay = `${api.api_id} ${api.domain ?? ''} ${api.summary ?? ''} ${(api.params ?? []).join(' ')}`.toLowerCase();
+      let score = 0;
+      for (const tok of tokens) {
+        if (api.api_id.toLowerCase().includes(tok)) score += 3;
+        else if (hay.includes(tok)) score += 1;
+      }
+      return { api, score };
+    })
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map((x) => x.api);
+}
+
 /**
  * Step 1: "PREFETCHED API CATALOG" block. Empty string when no gateway has a catalog
  * (for example a gateway connected by URL, whose catalog was never indexed): the model then
  * falls back to search_apis, which still works, just with one more round trip.
  */
-export function buildGatewayCatalogBlock(servers: GatewayServerInfo[]): string {
+export function buildGatewayCatalogBlock(servers: GatewayServerInfo[], userMessage = ''): string {
   const sections: string[] = [];
   for (const srv of servers) {
     const apis = srv.catalogApis ?? [];
     if (apis.length === 0) continue;
+    const topMatches = userMessage.trim() ? matchCatalogApis(apis, userMessage, 3) : [];
+    const matchHeader =
+      topMatches.length > 0
+        ? `TOP MATCHING APIS FOR THIS REQUEST:\n${topMatches.map(catalogLine).join('\n')}\n\nFULL CATALOG:\n`
+        : '';
     const shown = apis.slice(0, GATEWAY_CATALOG_MAX_APIS).map(catalogLine);
     const more =
       apis.length > shown.length
-        ? `\n(+${apis.length - shown.length} more APIs: use search_apis to find them.)`
+        ? `\n(+${apis.length - shown.length} more APIs: use discover_api or search_apis to find them.)`
         : '';
     sections.push(
-      `PREFETCHED API CATALOG for "${oneLine(srv.name, 60)}" (${apis.length} APIs, already discovered):\n` +
-        `${shown.join('\n')}${more}`,
+      `PREFETCHED API CATALOG for "${oneLine(srv.name, 60)}" (${apis.length} APIs, already discovered). ` +
+        'These are api_id VALUES, not callable functions: never call them by name; pass them as ' +
+        'execute_api(api_id="<id>", params={...})' +
+        (srv.toolNames.includes('aggregate_api') ? ' or aggregate_api(api_id="<id>", ...)' : '') +
+        ':\n' +
+        `${matchHeader}${shown.join('\n')}${more}`,
     );
   }
   return sections.join('\n\n');
@@ -71,14 +102,27 @@ export function buildGatewayCatalogBlock(servers: GatewayServerInfo[]): string {
  * Step 2: Enterprise gateway rules. Only call when at least one gateway server is connected.
  * `hasCatalog` switches the "call directly on the first step" instruction on.
  */
-export function buildSapGatewayRules(opts: { hasCatalog: boolean; hasAggregate: boolean }): string {
+/** True when a catalog has an API for goods receipts (GRN / material documents / goods movements). */
+export function hasGoodsReceiptApi(servers: GatewayServerInfo[]): boolean {
+  const re = /goods.?receipt|\bgrn\b|material.?document|goods.?movement|inbound.?deliver/i;
+  return servers.some((srv) =>
+    (srv.catalogApis ?? []).some((api) => re.test(`${api.api_id} ${api.summary ?? ''}`)),
+  );
+}
+
+export function buildSapGatewayRules(opts: {
+  hasCatalog: boolean;
+  hasAggregate: boolean;
+  /** When false (default), GRN questions are answered from purchase-order data. */
+  hasGoodsReceiptApi?: boolean;
+}): string {
   const lines: string[] = ['ENTERPRISE API GATEWAY RULES (a gateway is connected):'];
 
   lines.push(
     opts.hasCatalog
       ? '1. If the needed api_id is in the PREFETCHED API CATALOG, call execute_api' +
           (opts.hasAggregate ? ' or aggregate_api' : '') +
-          ' DIRECTLY on your first step. Do NOT call list_domains, search_apis or describe_api first. ' +
+          ' DIRECTLY on your first step (pass api_id as an argument — never call an api_id like list_sales_orders as a standalone tool name). Do NOT call list_domains, search_apis or describe_api first. ' +
           'Call describe_api only when you need the full nested example payload for a write API, or after an invalid_params error. ' +
           'Call search_apis only if the API is not in the catalog. Never invent an api_id.'
       : '1. Find the API with search_apis, check its fields with describe_api, then call execute_api. Never invent an api_id.',
@@ -88,7 +132,9 @@ export function buildSapGatewayRules(opts: { hasCatalog: boolean; hasAggregate: 
       '{"$top": 5, "$orderby": "CreationDate desc,SalesOrder desc"}. Never a string, never a query string, never placeholder values like <ID> or TBD.',
   );
   lines.push(
-    '3. Listing without an ID ("latest", "recent", "show", "list"): call the matching list_* API with $top and $orderby. Do not ask the user for an ID.',
+    '3. Listing without an ID ("latest", "recent", "show", "list"): call execute_api with the matching list_* api_id, ' +
+      'e.g. execute_api(api_id="list_sales_orders", params={"$top": 5, "$orderby": "CreationDate desc,SalesOrder desc"}). ' +
+      'api_ids are never function names. Do not ask the user for an ID.',
   );
   lines.push(
     '4. "Latest" needs a tie-breaker because enterprise systems can use several number ranges: purchase orders ' +
@@ -122,6 +168,27 @@ export function buildSapGatewayRules(opts: { hasCatalog: boolean; hasAggregate: 
   );
   lines.push(
     '9. Live SAP data always comes from these tools. Never answer SAP figures from memory, earlier answers or synced copies when the gateway can be queried.',
+  );
+  lines.push(
+    '10. Be efficient: put ALL independent tool calls in ONE step (call them in parallel, e.g. the sales-order count and the purchase-order count together). ' +
+      'Aim to finish in 1-3 tool steps. Never call list_domains or search_apis more than once per question, and never repeat a call you already made.',
+  );
+  lines.push(
+    '11. Data that has no API: if nothing in the catalog or in search_apis matches what the user asked, do NOT keep searching or guessing. ' +
+      'Answer with the closest data that IS available and say plainly what is missing.' +
+      (opts.hasGoodsReceiptApi
+        ? ''
+        : ' GRN / goods receipts / material documents / inward stock have NO API here: answer with purchase-order data instead ' +
+      '(list_purchase_orders / get_purchase_order: PO count, PO value, suppliers, items and ordered quantities; PO line items are under _PurchaseOrderItem, e.g. _PurchaseOrderItem.OrderQuantity) ' +
+      'and start the answer with one line such as "GRN (goods receipt) data is not available in the connected APIs, so here is the purchase-order data instead."'),
+  );
+  lines.push(
+    '12. Field names: use only field names you have seen in a tool result, the catalog or describe_api. If an aggregate returns an error, null or 0 for a field, ' +
+      'call describe_api ONCE for that api_id instead of trying other guessed field names.',
+  );
+  lines.push(
+    '13. Always finish with a written answer for the user (numbers, a short table, and a ```chart block when a comparison or trend is asked for). ' +
+      'A reply that only calls tools is never a complete answer.',
   );
   return lines.join('\n');
 }

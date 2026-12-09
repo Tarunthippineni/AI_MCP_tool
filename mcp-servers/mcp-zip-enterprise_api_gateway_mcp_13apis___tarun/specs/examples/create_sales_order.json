@@ -1,0 +1,30 @@
+{
+  "SalesOrderType": "OR",
+  "SalesOrganization": "AA01",
+  "DistributionChannel": "10",
+  "OrganizationDivision": "00",
+  "SoldToParty": "1000001",
+  "TransactionCurrency": "INR",
+  "to_Item": {
+    "results": [
+      {
+        "SalesOrderItem": "10",
+        "Material": "14",
+        "RequestedQuantity": "2",
+        "RequestedQuantityUnit": "EA"
+      },
+      {
+        "SalesOrderItem": "20",
+        "Material": "72",
+        "RequestedQuantity": "5",
+        "RequestedQuantityUnit": "EA"
+      },
+      {
+        "SalesOrderItem": "30",
+        "Material": "100",
+        "RequestedQuantity": "3",
+        "RequestedQuantityUnit": "EA"
+      }
+    ]
+  }
+}

@@ -1,0 +1,201 @@
+openapi: 3.0.3
+info: {title: S/4HANA Cloud create APIs (tenant-agnostic), version: "1"}
+paths:
+  /sap/opu/odata4/sap/api_product/srvd_a2x/sap/product/0002/Product:
+    get:
+      operationId: list_products
+      summary: List products
+      parameters:
+        - {name: $top, in: query, schema: {type: integer, default: 10}}
+        - {name: $skip, in: query, schema: {type: integer}}
+        - {name: $filter, in: query, schema: {type: string}}
+        - {name: $orderby, in: query, schema: {type: string}}
+        - {name: $select, in: query, schema: {type: string}}
+        - {name: $expand, in: query, schema: {type: string}}
+        - {name: $count, in: query, schema: {type: boolean}}
+    post:
+      operationId: create_product
+      summary: Create product
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [Product, ProductType, IndustrySector, BaseUnit]
+              properties:
+                Product: {type: string, maxLength: 40, description: "New product ID; must not exist yet"}
+                ProductType: {type: string, description: "e.g. FERT finished good"}
+                IndustrySector: {type: string, description: "e.g. M"}
+                BaseUnit: {type: string, description: "e.g. EA"}
+                ItemCategoryGroup: {type: string}
+                IsBatchManagementRequired: {type: boolean}
+                _ProductDescription: {type: array, items: {type: object}}
+                _ProductPlant: {type: array, items: {type: object}}
+                _ProductSalesDelivery: {type: array, items: {type: object}}
+                _ProductValuation: {type: array, items: {type: object}}
+  /sap/opu/odata4/sap/api_product/srvd_a2x/sap/product/0002/Product('{Product}'):
+    get:
+      operationId: get_product
+      summary: Read product
+      parameters:
+        - {name: Product, in: path, required: true, schema: {type: string, pattern: "^[A-Za-z0-9_-]{1,40}$"}}
+        - name: $expand
+          in: query
+          schema:
+            type: string
+            default: "_ProductDescription,_ProductPlant($expand=_ProductPlantSales,_ProductPlantStorageLocation,_ProductPlantSupplyPlanning,_ProductPlantWorkScheduling),_ProductSalesDelivery($expand=_ProdSalesDeliverySalesTax),_ProductValuation"
+  /sap/opu/odata4/sap/api_purchaseorder_2/srvd_a2x/sap/purchaseorder/0001/PurchaseOrder:
+    get:
+      operationId: list_purchase_orders
+      summary: List purchase orders
+      parameters:
+        - {name: $top, in: query, schema: {type: integer, default: 10}}
+        - {name: $skip, in: query, schema: {type: integer}}
+        - {name: $filter, in: query, schema: {type: string}}
+        - {name: $orderby, in: query, schema: {type: string}}
+        - {name: $select, in: query, schema: {type: string}}
+        - {name: $expand, in: query, schema: {type: string}}
+        - {name: $count, in: query, schema: {type: boolean}}
+    post:
+      operationId: create_purchase_order
+      summary: Create purchase order
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [PurchaseOrderType, CompanyCode, PurchasingOrganization, PurchasingGroup, Supplier, DocumentCurrency, _PurchaseOrderItem]
+              properties:
+                PurchaseOrderType: {type: string, description: "e.g. ZSER service PO"}
+                PurchaseOrderDate: {type: string, format: date}
+                Language: {type: string}
+                CompanyCode: {type: string, maxLength: 4}
+                PurchasingOrganization: {type: string, maxLength: 4}
+                PurchasingGroup: {type: string, maxLength: 3}
+                Supplier: {type: string}
+                InvoicingParty: {type: string}
+                PaymentTerms: {type: string}
+                DocumentCurrency: {type: string, maxLength: 5}
+                ExchangeRate: {type: number}
+                ExchangeRateIsFixed: {type: boolean}
+                TaxReturnCountry: {type: string}
+                VATRegistrationCountry: {type: string}
+                MsgOnGoodsReceiptIsRequested: {type: boolean}
+                ItemNumberIntervalForSubItems: {type: string}
+                _PurchaseOrderItem: {type: array, minItems: 1, items: {type: object, required: [PurchaseOrderItem]}}
+  /sap/opu/odata4/sap/api_purchaseorder_2/srvd_a2x/sap/purchaseorder/0001/PurchaseOrder('{PurchaseOrder}'):
+    get:
+      operationId: get_purchase_order
+      summary: Read purchase order
+      parameters:
+        - {name: PurchaseOrder, in: path, required: true, schema: {type: string, pattern: "^[0-9]{10}$"}}
+        - name: $expand
+          in: query
+          schema:
+            type: string
+            default: "_PurchaseOrderItem($expand=_PurchaseOrderScheduleLineTP,_PurOrdAccountAssignment)"
+  /sap/opu/odata/sap/API_SALES_ORDER_SRV/A_SalesOrder:
+    get:
+      operationId: list_sales_orders
+      summary: List sales orders
+      parameters:
+        - {name: $top, in: query, schema: {type: integer, default: 10}}
+        - {name: $skip, in: query, schema: {type: integer}}
+        - {name: $filter, in: query, schema: {type: string}}
+        - {name: $orderby, in: query, schema: {type: string}}
+        - {name: $select, in: query, schema: {type: string}}
+        - {name: $expand, in: query, schema: {type: string}}
+        - {name: $inlinecount, in: query, schema: {type: string, enum: [allpages, none]}}
+    post:
+      operationId: create_sales_order
+      summary: Create sales order
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [SalesOrderType, SalesOrganization, DistributionChannel, OrganizationDivision, SoldToParty, to_Item]
+              properties:
+                SalesOrderType: {type: string, description: "e.g. OR standard order"}
+                SalesOrganization: {type: string, maxLength: 4}
+                DistributionChannel: {type: string, maxLength: 2}
+                OrganizationDivision: {type: string, maxLength: 2}
+                SoldToParty: {type: string}
+                TransactionCurrency: {type: string}
+                to_Item:
+                  type: object
+                  required: [results]
+                  properties:
+                    results:
+                      type: array
+                      minItems: 1
+                      items: {type: object, required: [SalesOrderItem, Material, RequestedQuantity]}
+  /sap/opu/odata/sap/API_SALES_ORDER_SRV/A_SalesOrder('{SalesOrder}'):
+    get:
+      operationId: get_sales_order
+      summary: Read sales order
+      parameters:
+        - {name: SalesOrder, in: path, required: true, schema: {type: string, pattern: "^[0-9]{1,10}$"}}
+        - {name: $expand, in: query, schema: {type: string, default: "to_Item,to_Item/to_PricingElement"}}
+        - {name: $format, in: query, schema: {type: string, default: json}}
+  /sap/opu/odata4/sap/api_billingdocument/srvd_a2x/sap/billingdocument/0001/BillingDocument:
+    get:
+      operationId: list_billing_documents
+      summary: List billing documents
+      parameters:
+        - {name: $top, in: query, schema: {type: integer, default: 10}}
+        - {name: $skip, in: query, schema: {type: integer}}
+        - {name: $filter, in: query, schema: {type: string}}
+        - {name: $orderby, in: query, schema: {type: string}}
+        - {name: $select, in: query, schema: {type: string}}
+        - {name: $expand, in: query, schema: {type: string}}
+        - {name: $count, in: query, schema: {type: boolean}}
+  /sap/opu/odata4/sap/api_billingdocument/srvd_a2x/sap/billingdocument/0001/BillingDocument/SAP__self.CreateFromSDDocument:
+    post:
+      operationId: create_billing_document
+      summary: Create billing document
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [_Reference]
+              properties:
+                _Reference:
+                  type: array
+                  minItems: 1
+                  items: {type: object, required: [SDDocument]}
+  /sap/opu/odata/sap/API_BUSINESS_PARTNER/A_BusinessPartner:
+    get:
+      operationId: list_business_partners
+      summary: List business partners
+      parameters:
+        - {name: $top, in: query, schema: {type: integer, default: 10}}
+        - {name: $skip, in: query, schema: {type: integer}}
+        - {name: $filter, in: query, schema: {type: string}}
+        - {name: $orderby, in: query, schema: {type: string}}
+        - {name: $select, in: query, schema: {type: string}}
+        - {name: $expand, in: query, schema: {type: string}}
+        - {name: $inlinecount, in: query, schema: {type: string, enum: [allpages, none]}}
+    post:
+      operationId: create_business_partner_supplier
+      summary: Create business partner supplier
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [BusinessPartnerCategory, BusinessPartnerGrouping, OrganizationBPName1, to_BusinessPartnerRole]
+              properties:
+                BusinessPartnerCategory: {type: string, enum: ["1", "2"], description: "1 person, 2 organization. Do not use 3."}
+                BusinessPartnerGrouping: {type: string, description: "Use BP02 (supplier account group SUPL); ZDOM is a customer grouping"}
+                OrganizationBPName1: {type: string, maxLength: 40}
+                OrganizationBPName2: {type: string}
+                OrganizationBPName3: {type: string}
+                SearchTerm1: {type: string}
+                CorrespondenceLanguage: {type: string}
+                to_BusinessPartnerRole: {type: object, required: [results]}
+                to_BusinessPartnerAddress: {type: object}
+                to_BusinessPartnerTax: {type: object}
+                to_BusinessPartnerBank: {type: object}
+                to_Supplier: {type: object}

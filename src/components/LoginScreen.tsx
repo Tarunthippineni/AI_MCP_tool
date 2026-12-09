@@ -100,7 +100,7 @@ export function LoginScreen() {
           </span>
           <div>
             <h1 style={{ margin: 0, fontSize: 19, fontWeight: 700 }}>
-              Universal AI Workspace
+              Integration Assistance
             </h1>
             <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
               AES-256-GCM Encrypted Credential Vault · <code>./.secure/</code>

@@ -29,6 +29,35 @@ export class RateLimitError extends Error {
 }
 
 /**
+ * Extracts a retry wait duration in milliseconds from a RateLimitError (header-parsed retryAfterMs
+ * or error string like "try again in 36s"), defaulting to 60 seconds.
+ */
+export function extractRetryWaitMs(err: unknown, defaultMs = 60_000): number {
+  if (err instanceof RateLimitError && err.retryAfterMs !== undefined && err.retryAfterMs > 0) {
+    return err.retryAfterMs;
+  }
+  const msg =
+    err instanceof RateLimitError
+      ? `${err.providerMessage} ${err.message}`
+      : err instanceof Error
+        ? err.message
+        : String(err ?? '');
+  const match = /(?:try again in|retry in|retry after)\s+(\d+(?:\.\d+)?)\s*(ms|milliseconds?|s|sec|seconds?|m|min|minutes?)?/i.exec(
+    msg,
+  );
+  if (match) {
+    const val = Number(match[1]);
+    if (Number.isFinite(val) && val > 0) {
+      const unit = (match[2] ?? 's').toLowerCase();
+      if (unit.startsWith('ms')) return Math.ceil(val);
+      if (unit.startsWith('m')) return Math.ceil(val * 60_000);
+      return Math.ceil(val * 1000);
+    }
+  }
+  return defaultMs;
+}
+
+/**
  * Transient provider failure that outlived our automatic retries:
  *  - 'overloaded': HTTP 503 / UNAVAILABLE ("This model is currently experiencing high demand")
  *  - 'timeout'   : HTTP 504 / DEADLINE_EXCEEDED ("Deadline expired before operation could complete")

@@ -15,14 +15,99 @@ export interface QuotaCheckResult {
 
 const DEFAULT_RATE_MAX = Math.max(10, Number(process.env.RATE_LIMIT_MAX_REQUESTS ?? 120));
 const DEFAULT_RATE_WINDOW_MS = Math.max(1000, Number(process.env.RATE_LIMIT_WINDOW_MS ?? 60_000));
-const DEFAULT_TENANT_DAILY_TOKENS = Math.max(
-  1000,
-  Number(process.env.DAILY_TENANT_TOKEN_QUOTA ?? 250_000),
-);
-const DEFAULT_USER_DAILY_TOKENS = Math.max(
-  1000,
-  Number(process.env.DAILY_USER_TOKEN_QUOTA ?? 100_000),
-);
+/**
+ * Daily token quotas. A value of 0 (or a negative number) means "unlimited".
+ *
+ * Resolution order: tenant setting (Settings -> AI keys -> Usage) > env var > built-in default.
+ * Built-in defaults are unlimited outside production, so a local/dev workspace running on the
+ * user's own (BYOK) keys is never hard-locked by an app-level budget. Provider-side limits
+ * (Google AI 429s) are still reported separately by the LLM gateway.
+ */
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+
+function envQuota(name: string, prodDefault: number): number {
+  const raw = process.env[name];
+  if (raw === undefined || raw.trim() === '') return IS_PRODUCTION ? prodDefault : 0;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.max(1000, Math.floor(n));
+}
+
+export const ENV_TENANT_DAILY_TOKENS = envQuota('DAILY_TENANT_TOKEN_QUOTA', 250_000);
+export const ENV_USER_DAILY_TOKENS = envQuota('DAILY_USER_TOKEN_QUOTA', 100_000);
+
+export interface QuotaSettings {
+  /** Effective per-user daily token quota; 0 = unlimited. */
+  userQuota: number;
+  /** Effective per-tenant daily token quota; 0 = unlimited. */
+  tenantQuota: number;
+  /** True when the value comes from the tenant setting rather than env/defaults. */
+  userQuotaOverridden: boolean;
+  tenantQuotaOverridden: boolean;
+}
+
+function normalizeQuota(n: number | null | undefined): number | null {
+  if (n === null || n === undefined || !Number.isFinite(n)) return null;
+  return n <= 0 ? 0 : Math.max(1000, Math.floor(n));
+}
+
+export function getQuotaSettings(db: WorkspaceDb, tenantId: string): QuotaSettings {
+  let row: { daily_user_token_quota: number | null; daily_tenant_token_quota: number | null } | undefined;
+  try {
+    row = db.db
+      .prepare(
+        'SELECT daily_user_token_quota, daily_tenant_token_quota FROM tenant_settings WHERE tenant_id = ?',
+      )
+      .get(tenantId) as typeof row;
+  } catch {
+    row = undefined; // older schema without the columns: fall back to env defaults
+  }
+  const userOverride = normalizeQuota(row?.daily_user_token_quota);
+  const tenantOverride = normalizeQuota(row?.daily_tenant_token_quota);
+  return {
+    userQuota: userOverride ?? ENV_USER_DAILY_TOKENS,
+    tenantQuota: tenantOverride ?? ENV_TENANT_DAILY_TOKENS,
+    userQuotaOverridden: userOverride !== null,
+    tenantQuotaOverridden: tenantOverride !== null,
+  };
+}
+
+/** Saves the tenant's quota overrides. `null` = use env/default, `0` = unlimited. */
+export function updateQuotaSettings(
+  db: WorkspaceDb,
+  tenantId: string,
+  patch: { userQuota?: number | null; tenantQuota?: number | null },
+): QuotaSettings {
+  const now = new Date().toISOString();
+  db.db
+    .prepare(
+      `INSERT OR IGNORE INTO tenant_settings (tenant_id, rag_context, updated_at) VALUES (?, '', ?)`,
+    )
+    .run(tenantId, now);
+  if (patch.userQuota !== undefined) {
+    db.db
+      .prepare('UPDATE tenant_settings SET daily_user_token_quota = ?, updated_at = ? WHERE tenant_id = ?')
+      .run(normalizeQuota(patch.userQuota), now, tenantId);
+  }
+  if (patch.tenantQuota !== undefined) {
+    db.db
+      .prepare('UPDATE tenant_settings SET daily_tenant_token_quota = ?, updated_at = ? WHERE tenant_id = ?')
+      .run(normalizeQuota(patch.tenantQuota), now, tenantId);
+  }
+  return getQuotaSettings(db, tenantId);
+}
+
+/** Clears today's token usage for one user, or for the whole tenant when `scope` is 'tenant'. */
+export function resetTokenUsage(db: WorkspaceDb, ctx: CallerContext, scope: 'user' | 'tenant' = 'user'): void {
+  const bucket = currentDateBucket();
+  if (scope === 'tenant') {
+    db.db.prepare('DELETE FROM tenant_quotas WHERE tenant_id = ? AND window_key = ?').run(ctx.tenantId, bucket);
+  } else {
+    db.db
+      .prepare('DELETE FROM tenant_quotas WHERE tenant_id = ? AND user_id = ? AND window_key = ?')
+      .run(ctx.tenantId, ctx.userId, bucket);
+  }
+}
 
 function currentDateBucket(): string {
   return new Date().toISOString().slice(0, 10);
@@ -61,11 +146,13 @@ export function getQuotaStatus(db: WorkspaceDb, ctx: CallerContext): QuotaCheckR
 
   const userTokensUsed = (userRow?.input_tokens ?? 0) + (userRow?.output_tokens ?? 0);
   const tenantTokensUsed = tenantRow?.total_tokens ?? 0;
+  const { userQuota: DEFAULT_USER_DAILY_TOKENS, tenantQuota: DEFAULT_TENANT_DAILY_TOKENS } =
+    getQuotaSettings(db, ctx.tenantId);
 
-  if (userTokensUsed >= DEFAULT_USER_DAILY_TOKENS) {
+  if (DEFAULT_USER_DAILY_TOKENS > 0 && userTokensUsed >= DEFAULT_USER_DAILY_TOKENS) {
     return {
       allowed: false,
-      reason: `Daily user token quota reached (${userTokensUsed}/${DEFAULT_USER_DAILY_TOKENS}).`,
+      reason: `Daily user token quota reached (${userTokensUsed}/${DEFAULT_USER_DAILY_TOKENS}). Raise or disable the limit, or reset usage, in Settings -> AI keys -> Usage & limits.`,
       userTokensUsed,
       tenantTokensUsed,
       userQuota: DEFAULT_USER_DAILY_TOKENS,
@@ -73,10 +160,10 @@ export function getQuotaStatus(db: WorkspaceDb, ctx: CallerContext): QuotaCheckR
       requestsInWindow: userRow?.request_count ?? 0,
     };
   }
-  if (tenantTokensUsed >= DEFAULT_TENANT_DAILY_TOKENS) {
+  if (DEFAULT_TENANT_DAILY_TOKENS > 0 && tenantTokensUsed >= DEFAULT_TENANT_DAILY_TOKENS) {
     return {
       allowed: false,
-      reason: `Daily tenant token quota reached (${tenantTokensUsed}/${DEFAULT_TENANT_DAILY_TOKENS}).`,
+      reason: `Daily tenant token quota reached (${tenantTokensUsed}/${DEFAULT_TENANT_DAILY_TOKENS}). Raise or disable the limit, or reset usage, in Settings -> AI keys -> Usage & limits.`,
       userTokensUsed,
       tenantTokensUsed,
       userQuota: DEFAULT_USER_DAILY_TOKENS,

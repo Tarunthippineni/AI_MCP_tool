@@ -30,6 +30,31 @@ export const HISTORY_DEFAULTS = {
   minTrimmedChars: 400,
 } as const;
 
+/**
+ * Assistant replies that carry no answer: the old "Completed request." placeholder and the
+ * "did not write an answer" fallback. Sending them back to the model teaches it that an empty
+ * reply is acceptable, so they are removed from history together with the question they answered.
+ */
+const PLACEHOLDER_ASSISTANT_RE =
+  /^(?:Completed request\.|The model returned an empty response\b.*|I ran \d+ data lookups?\b[\s\S]*did not write an answer[\s\S]*)$/;
+
+export function isPlaceholderAssistantText(text: string): boolean {
+  return PLACEHOLDER_ASSISTANT_RE.test(text.trim());
+}
+
+/** Drops placeholder assistant replies and the user turn right before each of them. */
+export function dropFailedTurns(turns: HistoryTurn[]): HistoryTurn[] {
+  const out: HistoryTurn[] = [];
+  for (const t of turns) {
+    if (t.role === 'assistant' && isPlaceholderAssistantText(t.content)) {
+      if (out.length > 0 && out[out.length - 1]!.role === 'user') out.pop();
+      continue;
+    }
+    out.push(t);
+  }
+  return out;
+}
+
 function trimTurn(content: string, allowed: number): string {
   const marker = `\n… [${content.length - allowed} earlier characters of this message omitted]`;
   const keep = Math.max(0, allowed - marker.length);
@@ -49,7 +74,7 @@ export function allocateHistoryBudget(
   const maxPerTurn = options.maxPerTurnChars ?? HISTORY_DEFAULTS.maxPerTurnChars;
   const minTrimmed = options.minTrimmedChars ?? HISTORY_DEFAULTS.minTrimmedChars;
 
-  const recent = turns.filter((t) => t.content.trim().length > 0).slice(-maxTurns);
+  const recent = dropFailedTurns(turns.filter((t) => t.content.trim().length > 0)).slice(-maxTurns);
   const out: HistoryTurn[] = [];
   let remaining = maxChars;
 

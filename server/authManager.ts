@@ -28,6 +28,8 @@ export interface PublicUserProfile {
     autoOpenMini: boolean;
     systemInstruction: string;
     hitlConfirmMutations: boolean;
+    /** Chat background image: an https:// URL or a base64 image data URI. Empty = no wallpaper. */
+    chatWallpaperUrl: string;
   };
   vaultStatus: VaultStatusInfo;
   createdAt: string;
@@ -91,6 +93,9 @@ export const UpdateProfileSchema = z.object({
       autoOpenMini: z.boolean().optional(),
       systemInstruction: z.string().max(4000).optional(),
       hitlConfirmMutations: z.boolean().optional(),
+      // Generous cap for a locally-picked image encoded as base64 (~6MB of base64 text covers a
+      // multi-megabyte photo); a plain https:// URL is of course far smaller than this.
+      chatWallpaperUrl: z.string().max(6_000_000).optional(),
     })
     .optional(),
   newPin: z.string().min(4).max(12).optional(),
@@ -136,6 +141,17 @@ export function sanitizeAvatarUrl(raw: string): string {
     return trimmed;
   }
   throw new Error('Avatar URL must use https://, http://, or a safe base64 image data URI.');
+}
+
+/** Same accepted shapes as an avatar image, worded for the chat-wallpaper setting. */
+export function sanitizeWallpaperUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (/^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+    return trimmed;
+  }
+  throw new Error('Wallpaper must be an https:// image URL or a picture chosen from your device.');
 }
 
 function base64UrlEncode(input: Buffer | string): string {
@@ -264,6 +280,7 @@ export class AuthManager {
       systemInstruction:
         'You are a versatile AI Assistant. Route historical questions to Mediator-RAG and live lookups or mutations to Data APIs and MCP tools.',
       hitlConfirmMutations: true,
+      chatWallpaperUrl: '',
     };
     try {
       const parsed = JSON.parse(row.preferences_json) as Partial<typeof prefs>;
@@ -271,6 +288,7 @@ export class AuthManager {
         ...prefs,
         ...parsed,
         hitlConfirmMutations: parsed.hitlConfirmMutations ?? true,
+        chatWallpaperUrl: parsed.chatWallpaperUrl ?? '',
       };
     } catch {
       // keep defaults
@@ -779,6 +797,9 @@ export class AuthManager {
             : {}),
           ...(patch.preferences.hitlConfirmMutations !== undefined
             ? { hitlConfirmMutations: patch.preferences.hitlConfirmMutations }
+            : {}),
+          ...(patch.preferences.chatWallpaperUrl !== undefined
+            ? { chatWallpaperUrl: sanitizeWallpaperUrl(patch.preferences.chatWallpaperUrl) }
             : {}),
         }
       : currentPrefs;

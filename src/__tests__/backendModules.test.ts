@@ -1115,7 +1115,7 @@ describe('Backend 5-Module Security, AI Providers, Data APIs & Multi-MCP Integra
 
   it('surfaces unavailable-model errors without silent fallback, clamps maxOutputTokens, sends no tools on greetings, and passes the full small toolset on business turns', async () => {
     expect(clampMaxOutputTokens(undefined)).toBe(1536);
-    expect(clampMaxOutputTokens(65536)).toBe(4096);
+    expect(clampMaxOutputTokens(65536)).toBe(16000);
     expect(clampMaxOutputTokens(12)).toBe(128);
 
     const dir = createTempDir();
@@ -1148,9 +1148,9 @@ describe('Backend 5-Module Security, AI Providers, Data APIs & Multi-MCP Integra
         return new Response(
           JSON.stringify({
             models: [
-              { name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent'] },
-              { name: 'models/gemini-2.5-flash-lite', supportedGenerationMethods: ['generateContent'] },
-              { name: 'models/gemini-2.5-pro', supportedGenerationMethods: ['generateContent'] },
+              { name: 'models/gemini-3.5-flash', supportedGenerationMethods: ['generateContent'] },
+              { name: 'models/gemini-3.5-flash-lite', supportedGenerationMethods: ['generateContent'] },
+              { name: 'models/gemini-3.5-pro', supportedGenerationMethods: ['generateContent'] },
             ],
           }),
           { status: 200, headers: { 'Content-Type': 'application/json' } },
@@ -1177,9 +1177,9 @@ describe('Backend 5-Module Security, AI Providers, Data APIs & Multi-MCP Integra
           systemText: (parsedBody.systemInstruction?.parts ?? []).map((pt) => pt.text ?? '').join('\n'),
         });
 
-        // gemini-2.5-flash is listed by /models but refused for new users; gemini-2.5-pro gets
+        // gemini-3.5-flash is listed by /models but refused for new users; gemini-3.5-flash-lite gets
         // revoked later in the test to simulate a model retired after the key was added.
-        if (calledModel === 'gemini-2.5-flash' || (proRevoked && calledModel === 'gemini-2.5-pro')) {
+        if (calledModel === 'gemini-3.5-flash' || (proRevoked && calledModel === 'gemini-3.5-flash-lite')) {
           return new Response(
             JSON.stringify({
               error: {
@@ -1217,18 +1217,18 @@ describe('Backend 5-Module Security, AI Providers, Data APIs & Multi-MCP Integra
       body: { apiKey: 'AQ.Ab8RN6IR-fallback-test-key', setActive: true },
     });
     expect(provRes.status).toBe(200);
-    // Adding the key probes the ranked models: gemini-2.5-flash is refused for this key, so it is
-    // dropped and the first model that really answers (gemini-2.5-pro) becomes the active one.
-    expect(provRes.json.models).toEqual(['gemini-2.5-pro', 'gemini-2.5-flash-lite']);
+    // Adding the key probes the ranked models: gemini-3.5-flash is refused for this key, so it is
+    // dropped and the first model that really answers (gemini-3.5-flash-lite) becomes the active one.
+    expect(provRes.json.models).toEqual(['gemini-3.5-flash-lite', 'gemini-3.5-pro']);
     // Probed in one parallel batch (fast key setup); the best-ranked model that answers wins.
     expect(seenGoogleCalls.map((c) => c.model).sort()).toEqual([
-      'gemini-2.5-flash',
-      'gemini-2.5-flash-lite',
-      'gemini-2.5-pro',
+      'gemini-3.5-flash',
+      'gemini-3.5-flash-lite',
+      'gemini-3.5-pro',
     ]);
     expect(seenGoogleCalls.every((c) => c.maxOutputTokens === 128)).toBe(true);
     expect((provRes.json.snapshot as { activeProvider: { model: string } }).activeProvider.model).toBe(
-      'gemini-2.5-pro',
+      'gemini-3.5-flash-lite',
     );
 
     // Connect two unrelated Data APIs + a SAP Data API so we verify unused schemas are NOT sent on casual "hi"
@@ -1275,13 +1275,13 @@ describe('Backend 5-Module Security, AI Providers, Data APIs & Multi-MCP Integra
     });
     expect(blockedRes.status).toBe(400);
     const blockedError = String(blockedRes.json.error);
-    expect(blockedError).toContain('"gemini-2.5-pro" is not available');
-    expect(blockedError).toContain('Your next message will use "gemini-2.5-flash-lite"');
+    expect(blockedError).toContain('"gemini-3.5-flash-lite" is not available');
+    expect(blockedError).toContain('Your next message will use "gemini-3.5-pro"');
     expect(blockedError).not.toContain('{');
     // 1 chat call to the retired model + 1 tiny probe confirming the replacement really answers.
     expect(seenGoogleCalls).toHaveLength(2);
-    expect(seenGoogleCalls[1]).toMatchObject({ model: 'gemini-2.5-flash-lite', maxOutputTokens: 128 });
-    expect(seenGoogleCalls[0]?.model).toBe('gemini-2.5-pro');
+    expect(seenGoogleCalls[1]).toMatchObject({ model: 'gemini-3.5-pro', maxOutputTokens: 128 });
+    expect(seenGoogleCalls[0]?.model).toBe('gemini-3.5-flash-lite');
     expect(seenGoogleCalls[0]?.toolCount).toBe(0);
     expect(seenGoogleCalls[0]?.maxOutputTokens).toBe(1536);
     expect(seenGoogleCalls[0]?.historyCount).toBeLessThanOrEqual(7);
@@ -1291,11 +1291,11 @@ describe('Backend 5-Module Security, AI Providers, Data APIs & Multi-MCP Integra
       url: '/api/workspace/snapshot',
       headers: authHdr,
     });
-    expect((afterRetire.json.activeProvider as { model: string }).model).toBe('gemini-2.5-flash-lite');
+    expect((afterRetire.json.activeProvider as { model: string }).model).toBe('gemini-3.5-pro');
     expect(
       (afterRetire.json.aiProviders as { providers: Array<{ availableModels: string[] }> }).providers[0]
         ?.availableModels,
-    ).toEqual(['gemini-2.5-flash-lite']);
+    ).toEqual(['gemini-3.5-pro']);
 
     seenGoogleCalls.length = 0;
     const casualRes = await invokeHandler(handler, {
@@ -1305,16 +1305,16 @@ describe('Backend 5-Module Security, AI Providers, Data APIs & Multi-MCP Integra
       body: { message: 'hi', history: hugeClientHistory, threadId: 'thread-lite' },
     });
     expect(casualRes.status).toBe(200);
-    expect(casualRes.json.model).toBe('gemini-2.5-flash-lite');
+    expect(casualRes.json.model).toBe('gemini-3.5-pro');
     expect(casualRes.json.fallbackNotice).toBeUndefined();
-    expect(String(casualRes.json.text)).toContain('Replied cleanly with gemini-2.5-flash-lite');
-    expect(seenGoogleCalls[0]?.model).toBe('gemini-2.5-flash-lite');
+    expect(String(casualRes.json.text)).toContain('Replied cleanly with gemini-3.5-pro');
+    expect(seenGoogleCalls[0]?.model).toBe('gemini-3.5-pro');
     expect(seenGoogleCalls[0]?.toolCount).toBe(0);
     expect(seenGoogleCalls[0]?.maxOutputTokens).toBe(1536);
 
-    // Business prompt with a small toolset (<= 24 tools): the model gets EVERY enabled tool so a
-    // keyword miss can never blind it (2 Data APIs + search_mediator_knowledge + analyze_records;
-    // no load_skill because no skills are active).
+    // Business prompt with a small toolset (<= 24 tools): the model gets EVERY enabled Data API
+    // tool (2 Data APIs; search_mediator_knowledge / analyze_records are omitted when no records
+    // are synced yet, and no load_skill because no skills are active).
     seenGoogleCalls.length = 0;
     const sapTurn = await invokeHandler(handler, {
       method: 'POST',
@@ -1323,13 +1323,11 @@ describe('Backend 5-Module Security, AI Providers, Data APIs & Multi-MCP Integra
       body: { message: 'list sap enterprise projects', threadId: 'thread-lite' },
     });
     expect(sapTurn.status).toBe(200);
-    expect(seenGoogleCalls[0]?.toolCount).toBe(4);
+    expect(seenGoogleCalls[0]?.toolCount).toBe(2);
     expect(seenGoogleCalls[0]?.toolNames).toEqual(
       expect.arrayContaining([
         'sap_enterprise_projects',
         'weather_sensors',
-        'search_mediator_knowledge',
-        'analyze_records',
       ]),
     );
     expect(seenGoogleCalls[0]?.toolNames).not.toContain('load_skill');

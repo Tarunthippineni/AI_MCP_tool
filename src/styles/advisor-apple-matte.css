@@ -1,5 +1,5 @@
 /* ==========================================================================
- * Apple UI + Animated Liquid Frosted Matte Glass for Universal AI Workspace
+ * Apple UI + Animated Liquid Frosted Matte Glass for Integration Assistance
  * - GPU-smooth liquid gradient + drifting light fog layers
  * - Composite-safe glass bubbles (zero Chromium horizontal white-line seams)
  * - Supports Floating Movable Mini Window, Minimized Pill, Full Workspace & Dark Mode
@@ -119,6 +119,33 @@ body,
     radial-gradient(840px 520px at 88% 10%, rgba(99, 102, 241, 0.09), transparent 62%),
     var(--no-canvas);
 }
+
+/* Custom chat wallpaper (Settings -> Chat wallpaper): the photo sits on .ai-app-shell itself via
+   an inline background-image; this scrim keeps the header and message bubbles readable over it,
+   and every direct child is raised above the scrim. */
+.ai-app-shell[data-has-wallpaper='true'] {
+  position: relative;
+  background-blend-mode: normal;
+}
+
+.ai-app-shell[data-has-wallpaper='true']::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(255, 255, 255, 0.5);
+  pointer-events: none;
+  z-index: 0;
+}
+
+[data-advisor-theme='dark'] .ai-app-shell[data-has-wallpaper='true']::before {
+  background: rgba(8, 10, 16, 0.58);
+}
+
+.ai-app-shell[data-has-wallpaper='true'] > * {
+  position: relative;
+  z-index: 1;
+}
+
 
 .ai-app-topbar {
   display: flex;
@@ -588,6 +615,7 @@ body,
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 16px 16px 12px;
   display: flex;
   flex-direction: column;
@@ -635,9 +663,24 @@ body,
 
 .advisor-chips {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
   gap: 6px;
   padding: 4px 16px 8px;
+  /* One scrollable row: wrapped chips used to grow and eat the message viewport. */
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+}
+
+.advisor-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.advisor-chips .advisor-chip {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .advisor-chip {
@@ -668,6 +711,7 @@ body,
 }
 
 .advisor-composer-wrap {
+  flex-shrink: 0;
   padding: 6px 14px 14px;
 }
 
@@ -746,6 +790,15 @@ body,
 .advisor-send-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+.advisor-stop-btn {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.advisor-stop-btn:hover:not(:disabled) {
+  background: #b91c1c;
 }
 
 @media (prefers-reduced-motion: reduce) {

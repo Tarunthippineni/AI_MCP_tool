@@ -1,0 +1,142 @@
+{
+  "Product": "FG-1004",
+  "ProductType": "FERT",
+  "IndustrySector": "M",
+  "BaseUnit": "EA",
+  "ItemCategoryGroup": "NORM",
+  "IsBatchManagementRequired": true,
+  "_ProductDescription": [
+    {
+      "Product": "FG-1004",
+      "Language": "EN",
+      "ProductDescription": "PRODUCTION FG"
+    }
+  ],
+  "_ProductPlant": [
+    {
+      "Product": "FG-1004",
+      "Plant": "AA01",
+      "ProfitCenter": "AA010000",
+      "IsBatchManagementRequired": true,
+      "_ProductPlantSales": {
+        "Product": "FG-1004",
+        "Plant": "AA01",
+        "LoadingGroup": "0001",
+        "AvailabilityCheckType": "SR"
+      },
+      "_ProductPlantStorageLocation": [
+        {
+          "Product": "FG-1004",
+          "Plant": "AA01",
+          "StorageLocation": "FG01"
+        }
+      ],
+      "_ProductPlantSupplyPlanning": {
+        "Product": "FG-1004",
+        "Plant": "AA01",
+        "MRPType": "ND",
+        "LotSizingProcedure": "EX",
+        "ProcurementType": "E",
+        "AvailabilityCheckType": "SR",
+        "DfltStorageLocationExtProcmt": "FG01",
+        "ProductionInvtryManagedLoc": "FG01",
+        "DependentRequirementsType": "1",
+        "ProductComponentBackflushCode": "1"
+      },
+      "_ProductPlantWorkScheduling": {
+        "Product": "FG-1004",
+        "Plant": "AA01",
+        "ProductionInvtryManagedLoc": "FG01",
+        "ProductComponentBackflushCode": "1",
+        "ProductionSchedulingProfile": "YB0001"
+      }
+    }
+  ],
+  "_ProductSalesDelivery": [
+    {
+      "Product": "FG-1004",
+      "ProductSalesOrg": "AA01",
+      "ProductDistributionChnl": "10",
+      "ItemCategoryGroup": "NORM",
+      "CashDiscountIsDeductible": true,
+      "_ProdSalesDeliverySalesTax": [
+        {
+          "Product": "FG-1004",
+          "ProductSalesOrg": "AA01",
+          "ProductDistributionChnl": "10",
+          "Country": "IN",
+          "ProductSalesTaxCategory": "JCOS",
+          "ProductTaxClassification": "0"
+        },
+        {
+          "Product": "FG-1004",
+          "ProductSalesOrg": "AA01",
+          "ProductDistributionChnl": "10",
+          "Country": "IN",
+          "ProductSalesTaxCategory": "JOCG",
+          "ProductTaxClassification": "0"
+        },
+        {
+          "Product": "FG-1004",
+          "ProductSalesOrg": "AA01",
+          "ProductDistributionChnl": "10",
+          "Country": "IN",
+          "ProductSalesTaxCategory": "JOIG",
+          "ProductTaxClassification": "0"
+        },
+        {
+          "Product": "FG-1004",
+          "ProductSalesOrg": "AA01",
+          "ProductDistributionChnl": "10",
+          "Country": "IN",
+          "ProductSalesTaxCategory": "JOSG",
+          "ProductTaxClassification": "0"
+        },
+        {
+          "Product": "FG-1004",
+          "ProductSalesOrg": "AA01",
+          "ProductDistributionChnl": "10",
+          "Country": "IN",
+          "ProductSalesTaxCategory": "JOUG",
+          "ProductTaxClassification": "0"
+        },
+        {
+          "Product": "FG-1004",
+          "ProductSalesOrg": "AA01",
+          "ProductDistributionChnl": "10",
+          "Country": "IN",
+          "ProductSalesTaxCategory": "JTC1",
+          "ProductTaxClassification": "0"
+        },
+        {
+          "Product": "FG-1004",
+          "ProductSalesOrg": "AA01",
+          "ProductDistributionChnl": "10",
+          "Country": "IN",
+          "ProductSalesTaxCategory": "JTC2",
+          "ProductTaxClassification": "0"
+        },
+        {
+          "Product": "FG-1004",
+          "ProductSalesOrg": "AA01",
+          "ProductDistributionChnl": "10",
+          "Country": "IN",
+          "ProductSalesTaxCategory": "JTC3",
+          "ProductTaxClassification": "0"
+        }
+      ]
+    }
+  ],
+  "_ProductValuation": [
+    {
+      "Product": "FG-1004",
+      "ValuationArea": "AA01",
+      "ValuationType": "",
+      "ValuationClass": "7920",
+      "PriceDeterminationControl": "2",
+      "InventoryValuationProcedure": "S",
+      "StandardPrice": 0.0,
+      "Currency": "INR"
+    }
+  ]
+}

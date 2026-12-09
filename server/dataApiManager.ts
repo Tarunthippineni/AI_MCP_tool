@@ -1142,7 +1142,15 @@ export class DataApiManager {
   }> {
     const userScopes = new Set(ctx.aclRoles.map((r) => r.toLowerCase()));
     const rows = this.db.db
-      .prepare('SELECT * FROM data_apis WHERE tenant_id = ? AND enabled = 1 ORDER BY updated_at ASC')
+      // Only enabled APIs reach the model. An API whose connection test failed and that has no
+      // synced copy to fall back on is left out too, so the model never picks a dead tool and
+      // goes straight to the working MCP tools instead.
+      .prepare(
+        `SELECT * FROM data_apis
+         WHERE tenant_id = ? AND enabled = 1
+           AND NOT (connected = 0 AND last_tested_at IS NOT NULL AND sync_enabled = 0)
+         ORDER BY updated_at ASC`,
+      )
       .all(ctx.tenantId) as unknown as DbDataApiRow[];
 
     const out: Array<{

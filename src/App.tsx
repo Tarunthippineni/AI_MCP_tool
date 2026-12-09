@@ -130,7 +130,21 @@ export function App() {
   };
 
   return (
-    <div className="ai-app-shell" data-side-menu-open={sideMenuOpen ? 'true' : 'false'}>
+    <div
+      className="ai-app-shell"
+      data-side-menu-open={sideMenuOpen ? 'true' : 'false'}
+      data-has-wallpaper={user?.preferences.chatWallpaperUrl ? 'true' : 'false'}
+      style={
+        user?.preferences.chatWallpaperUrl
+          ? {
+              backgroundImage: `url("${user.preferences.chatWallpaperUrl.replace(/"/g, '\\"')}")`,
+              backgroundSize: 'cover',
+              backgroundPosition: 'center',
+              backgroundAttachment: 'fixed',
+            }
+          : undefined
+      }
+    >
       <AppHeader
         activeTab={tab}
         sideMenuOpen={sideMenuOpen}

@@ -85,8 +85,8 @@
 
 .app-header-model-wrap {
   min-width: 0;
-  flex: 0 1 240px;
-  max-width: 240px;
+  flex: 0 1 340px;
+  max-width: 360px;
   display: flex;
   align-items: center;
 }
@@ -192,8 +192,8 @@
 
 @media (max-width: 900px) {
   .app-header-model-wrap {
-    flex-basis: 200px;
-    max-width: 200px;
+    flex-basis: 260px;
+    max-width: 280px;
   }
 }
 
@@ -208,8 +208,8 @@
   }
 
   .app-header-model-wrap {
-    flex-basis: 120px;
-    max-width: 120px;
+    flex-basis: 160px;
+    max-width: 180px;
   }
 
   .app-header-btn {

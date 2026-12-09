@@ -41,11 +41,19 @@ export function AppHeader({
     // Changing a key's model happens in Settings -> AI keys.
     const labelCounts = new Map<string, number>();
     for (const p of enabledProviders) labelCounts.set(p.label, (labelCounts.get(p.label) ?? 0) + 1);
+    // Model name first so it survives truncation; the key is reduced to its last 4 characters
+    // ("…rvVw") and only shown when two keys share a provider label.
+    const shortKeyHint = (masked: string | undefined) => {
+        const tail = (masked ?? '').replace(/[^A-Za-z0-9]/g, '').slice(-4);
+        return tail ? `…${tail}` : '';
+    };
     const providerOptionLabel = (p: (typeof enabledProviders)[number]) => {
         const model = p.id === activeProviderFull?.id ? currentModel : p.activeModel || p.availableModels[0] || '';
-        const keyHint = (labelCounts.get(p.label) ?? 0) > 1 && p.maskedApiKey ? ` (${p.maskedApiKey})` : '';
-        return `${p.label}${keyHint} · ${model}`;
+        const hint = (labelCounts.get(p.label) ?? 0) > 1 ? shortKeyHint(p.maskedApiKey) : '';
+        return `${model} · ${p.label}${hint ? ` ${hint}` : ''}`;
     };
+    const providerOptionTitle = (p: (typeof enabledProviders)[number]) =>
+        `${p.label}${p.maskedApiKey ? ` (${p.maskedApiKey})` : ''} · ${p.id === activeProviderFull?.id ? currentModel : p.activeModel}`;
 
     return (
         <header
@@ -89,7 +97,7 @@ export function AppHeader({
                         className="app-header-title"
                         style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
                     >
-                        Universal AI Workspace
+                        Integration Assistance
                     </span>
                 </button>
 
@@ -97,13 +105,13 @@ export function AppHeader({
 
                 <div
                     className="app-header-model-wrap"
-                    style={{ minWidth: 0, maxWidth: 240, flex: '0 1 240px' }}
+                    style={{ minWidth: 0, maxWidth: 360, flex: '0 1 340px' }}
                 >
                     {hasValidatedModel && multiProviderMode ? (
                         <select
                             aria-label="Active AI Model"
                             className="app-header-model-select"
-                            title={activeProviderFull ? providerOptionLabel(activeProviderFull) : currentModel}
+                            title={activeProviderFull ? providerOptionTitle(activeProviderFull) : currentModel}
                             style={{
                                 width: '100%',
                                 minWidth: 0,

@@ -1,0 +1,9 @@
+.env
+agent/
+.venv/
+tests/
+.pytest_cache/
+__pycache__/
+*.pyc
+.git/
+enterprise-api-gateway_mcp.tar

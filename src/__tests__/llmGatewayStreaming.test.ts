@@ -279,7 +279,8 @@ describe('Phase 2A: MAX_TOKENS retry and abort in executeProviderChat', () => {
     expect(isMaxTokensFinish('max_tokens')).toBe(true);
     expect(isMaxTokensFinish('STOP')).toBe(false);
     expect(expandedOutputBudget(1536)).toBe(3072);
-    expect(expandedOutputBudget(4096)).toBe(4096);
+    expect(expandedOutputBudget(4096)).toBe(8192);
+    expect(expandedOutputBudget(16000)).toBe(16000);
   });
 
   it('retries once with a larger budget when the first turn hits MAX_TOKENS with no text', async () => {
@@ -344,12 +345,12 @@ describe('Phase 2A: MAX_TOKENS retry and abort in executeProviderChat', () => {
       message: 'explain',
       systemInstruction: '',
       tools: [],
-      maxTokens: 4096,
+      maxTokens: 16000,
       runToolsInParallel: noTools,
     });
     expect(seen).toHaveLength(1);
     expect(out.text).toContain('Long text');
-    expect(out.text).toContain('4096-token output limit');
+    expect(out.text).toContain('16000-token output limit');
   });
 
   it('stops the run when the signal is already aborted', async () => {

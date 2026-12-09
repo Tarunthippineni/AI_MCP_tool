@@ -214,7 +214,7 @@ describe('Universal AI Chat Workspace Frontend (All 5 Modules)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Sign In to Workspace/i }));
 
     // 2. Full-screen workspace loads after auth
-    const workspace = await screen.findByLabelText('Universal AI Assistant Workspace');
+    const workspace = await screen.findByLabelText('Integration Assistance Workspace');
     expect(workspace.className).toContain('is-page');
     const legacyCompanyRegex = new RegExp(['Company', 'Data'].join('\\s+'), 'i');
     expect(screen.queryByText(legacyCompanyRegex)).toBeNull();
@@ -568,7 +568,7 @@ describe('Universal AI Chat Workspace Frontend (All 5 Modules)', () => {
 
     render(<App />);
 
-    await screen.findByLabelText('Universal AI Assistant Workspace');
+    await screen.findByLabelText('Integration Assistance Workspace');
 
     // Open Skills, Memory & Telemetry Governance modal from Settings -> Connections
     fireEvent.click(screen.getByRole('button', { name: /Settings/i }));
@@ -734,7 +734,7 @@ describe('Universal AI Chat Workspace Frontend (All 5 Modules)', () => {
     });
 
     render(<App />);
-    await screen.findByLabelText('Universal AI Assistant Workspace');
+    await screen.findByLabelText('Integration Assistance Workspace');
 
     fireEvent.click(screen.getByRole('button', { name: /Settings/i }));
     fireEvent.click(screen.getByRole('button', { name: /Plugins/i }));
@@ -871,7 +871,7 @@ describe('Universal AI Chat Workspace Frontend (All 5 Modules)', () => {
     });
 
     render(<App />);
-    const workspace = await screen.findByLabelText('Universal AI Assistant Workspace');
+    const workspace = await screen.findByLabelText('Integration Assistance Workspace');
 
     // Single header bar only — no secondary .advisor-header inside workspace
     expect(document.querySelectorAll('header.app-header')).toHaveLength(1);

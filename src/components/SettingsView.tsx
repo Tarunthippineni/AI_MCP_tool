@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   BookOpen,
   Check,
@@ -8,6 +8,7 @@ import {
   KeyRound,
   LogOut,
   MonitorSmartphone,
+  Image,
   Moon,
   Plug,
   Plus,
@@ -22,9 +23,13 @@ import {
 } from 'lucide-react';
 import {
   PROVIDER_LABELS,
+  fetchUsageSummary,
+  resetUsageCounters,
+  saveUsageSettings,
   useAuthSession,
   useWorkspaceSnapshot,
   type SessionSummaryDto,
+  type UsageSummaryDto,
 } from '../store/appStore.js';
 import { UI_COPY } from '../ui/copy.js';
 import { ConnectionCards } from './ConnectionCards.js';
@@ -81,6 +86,10 @@ export function SettingsView({
   const [username, setUsername] = useState(user?.username ?? '');
   const [role, setRole] = useState(user?.role ?? '');
   const [avatarUrl, setAvatarUrl] = useState(user?.avatarUrl ?? '');
+  const [wallpaperUrl, setWallpaperUrl] = useState(user?.preferences.chatWallpaperUrl ?? '');
+  const [wallpaperSaving, setWallpaperSaving] = useState(false);
+  const [wallpaperError, setWallpaperError] = useState('');
+  const wallpaperFileRef = useRef<HTMLInputElement>(null);
 
   const [editingPrefs, setEditingPrefs] = useState(false);
   const [systemInstruction, setSystemInstruction] = useState(
@@ -103,6 +112,12 @@ export function SettingsView({
   const [sessions, setSessions] = useState<SessionSummaryDto[]>([]);
   const [sessionsLoading, setSessionsLoading] = useState(false);
 
+  const [usage, setUsage] = useState<UsageSummaryDto | null>(null);
+  const [usageLoading, setUsageLoading] = useState(false);
+  const [usageBusy, setUsageBusy] = useState(false);
+  const [userQuotaInput, setUserQuotaInput] = useState('100000');
+  const [unlimitedQuota, setUnlimitedQuota] = useState(false);
+
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [saving, setSaving] = useState(false);
@@ -114,6 +129,7 @@ export function SettingsView({
     setUsername(user.username);
     setRole(user.role);
     setAvatarUrl(user.avatarUrl);
+    setWallpaperUrl(user.preferences.chatWallpaperUrl ?? '');
     setSystemInstruction(user.preferences.systemInstruction);
     setDefaultView(user.preferences.defaultView);
     setAutoOpenMini(Boolean(user.preferences.autoOpenMini));
@@ -143,6 +159,26 @@ export function SettingsView({
       void loadSessions();
     }
   }, [user, activeTab, loadSessions]);
+
+  const loadUsage = useCallback(async () => {
+    setUsageLoading(true);
+    try {
+      const data = await fetchUsageSummary();
+      setUsage(data);
+      setUnlimitedQuota(data.settings.userQuota === 0);
+      setUserQuotaInput(String(data.settings.userQuota || 100000));
+    } catch {
+      // Ignore if endpoint is unavailable in mocked unit test
+    } finally {
+      setUsageLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (user && activeTab === 'ai-keys') {
+      void loadUsage();
+    }
+  }, [user, activeTab, loadUsage]);
 
   if (!user) return null;
 
@@ -196,6 +232,59 @@ export function SettingsView({
     } finally {
       setSaving(false);
     }
+  };
+
+  // 4 MB raw-file guard before base64 encoding (base64 adds ~33%, so this keeps the encoded
+  // string comfortably under the 6,000,000-character server-side cap).
+  const MAX_WALLPAPER_FILE_BYTES = 4 * 1024 * 1024;
+
+  const handleWallpaperFileChosen = (file: File | undefined) => {
+    setWallpaperError('');
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setWallpaperError('Please choose an image file (PNG, JPEG, WEBP or GIF).');
+      return;
+    }
+    if (file.size > MAX_WALLPAPER_FILE_BYTES) {
+      setWallpaperError('That image is larger than 4 MB. Please choose a smaller picture.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => setWallpaperError('Could not read that file. Please try another image.');
+    reader.onload = () => {
+      if (typeof reader.result === 'string') setWallpaperUrl(reader.result);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSaveWallpaper = async () => {
+    setWallpaperError('');
+    setStatusMsg('');
+    if (wallpaperUrl && !isValidAvatarUrl(wallpaperUrl)) {
+      setWallpaperError('Wallpaper must be an https:// image URL or a picture chosen from your device.');
+      return;
+    }
+    setWallpaperSaving(true);
+    try {
+      await updateProfile({ preferences: { chatWallpaperUrl: wallpaperUrl } });
+      setStatusMsg(wallpaperUrl ? 'Chat wallpaper updated.' : 'Chat wallpaper removed.');
+    } catch (err) {
+      setWallpaperError(
+        err instanceof Error ? err.message : 'Could not save the wallpaper. Please try again.',
+      );
+    } finally {
+      setWallpaperSaving(false);
+    }
+  };
+
+  const handleRemoveWallpaper = () => {
+    setWallpaperUrl('');
+    if (wallpaperFileRef.current) wallpaperFileRef.current.value = '';
+    void updateProfile({ preferences: { chatWallpaperUrl: '' } })
+      .then(() => setStatusMsg('Chat wallpaper removed.'))
+      .catch((err) =>
+        setWallpaperError(err instanceof Error ? err.message : 'Could not remove the wallpaper.'),
+      );
   };
 
   const handleSavePreferences = async () => {
@@ -515,6 +604,90 @@ export function SettingsView({
             </div>
           </section>
 
+          <section className="no-card" aria-label="Chat Wallpaper">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+              <Image size={16} />
+              <h2 style={{ margin: 0, fontSize: 15.5, fontWeight: 700 }}>Chat Wallpaper</h2>
+            </div>
+            <p style={{ margin: '0 0 14px', fontSize: 13, color: 'var(--text-muted)' }}>
+              Pick a picture from your device, or paste an image link, to use as the chat background.
+            </p>
+
+            <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+              <div
+                style={{
+                  width: 96,
+                  height: 72,
+                  borderRadius: 10,
+                  border: '1px solid var(--no-border)',
+                  backgroundColor: 'var(--no-surface-subtle)',
+                  backgroundImage: wallpaperUrl ? `url("${wallpaperUrl}")` : undefined,
+                  backgroundSize: 'cover',
+                  backgroundPosition: 'center',
+                  flexShrink: 0,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: 'var(--text-muted)',
+                }}
+              >
+                {!wallpaperUrl ? <Image size={18} /> : null}
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: '1 1 260px', minWidth: 220 }}>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="no-pill-btn"
+                    onClick={() => wallpaperFileRef.current?.click()}
+                  >
+                    <Image size={14} /> Choose picture...
+                  </button>
+                  {wallpaperUrl ? (
+                    <button type="button" className="no-pill-btn" onClick={handleRemoveWallpaper}>
+                      <Trash2 size={14} /> Remove
+                    </button>
+                  ) : null}
+                  <input
+                    ref={wallpaperFileRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    style={{ display: 'none' }}
+                    onChange={(e) => handleWallpaperFileChosen(e.target.files?.[0])}
+                  />
+                </div>
+
+                <input
+                  type="text"
+                  className="no-input"
+                  placeholder="...or paste an image URL (https://...)"
+                  value={wallpaperUrl.startsWith('data:') ? '' : wallpaperUrl}
+                  onChange={(e) => setWallpaperUrl(e.target.value)}
+                />
+                {wallpaperUrl.startsWith('data:') ? (
+                  <p style={{ margin: 0, fontSize: 11.5, color: 'var(--text-muted)' }}>
+                    Using the picture chosen from your device. Pasting a URL above replaces it.
+                  </p>
+                ) : null}
+
+                {wallpaperError ? (
+                  <p style={{ margin: 0, fontSize: 12, color: '#e5484d' }}>{wallpaperError}</p>
+                ) : null}
+
+                <div>
+                  <button
+                    type="button"
+                    className="no-pill-btn no-pill-btn-vermilion"
+                    disabled={wallpaperSaving}
+                    onClick={() => void handleSaveWallpaper()}
+                  >
+                    {wallpaperSaving ? 'Saving...' : 'Save Wallpaper'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+
           <section className="no-card" aria-label="General Preferences">
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -710,6 +883,106 @@ export function SettingsView({
           <div className="no-tile" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
             Tip: Provider rate limits are usually enforced per project or billing account rather than per individual key.
           </div>
+
+          <section className="no-card" aria-label="Usage and Limits" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700 }}>Usage &amp; limits</h3>
+                <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--text-muted)' }}>
+                  Daily token usage for this workspace. Set to Unlimited when using personal / BYOK API keys.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="no-pill-btn"
+                disabled={usageBusy}
+                onClick={() => {
+                  setUsageBusy(true);
+                  setErrorMsg('');
+                  setStatusMsg('');
+                  void resetUsageCounters('user')
+                    .then((next) => {
+                      setUsage(next);
+                      setStatusMsg('Daily token usage reset to 0.');
+                    })
+                    .catch((e) => setErrorMsg(e instanceof Error ? e.message : 'Could not reset usage.'))
+                    .finally(() => setUsageBusy(false));
+                }}
+              >
+                <RefreshCw size={13} /> Reset Usage
+              </button>
+            </div>
+
+            {usageLoading && !usage ? (
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>Loading usage…</div>
+            ) : usage ? (
+              <div style={{ display: 'grid', gap: 10 }}>
+                <div className="no-tile" style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, fontSize: 13 }}>
+                  <span>
+                    Today&apos;s user usage: <strong>{usage.quota.userTokensUsed.toLocaleString()}</strong> /{' '}
+                    <strong>{usage.quota.userQuota === 0 ? 'Unlimited' : usage.quota.userQuota.toLocaleString()}</strong> tokens
+                  </span>
+                  <span style={{ color: 'var(--text-muted)' }}>
+                    Workspace total: {usage.quota.tenantTokensUsed.toLocaleString()} tokens
+                  </span>
+                </div>
+
+                {usage.canManage ? (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={unlimitedQuota}
+                        onChange={(e) => setUnlimitedQuota(e.target.checked)}
+                      />
+                      Unlimited (BYOK / personal API keys)
+                    </label>
+                    {!unlimitedQuota ? (
+                      <input
+                        type="number"
+                        min={1000}
+                        step={10000}
+                        aria-label="Daily user token limit"
+                        className="no-input"
+                        style={{ width: 150 }}
+                        value={userQuotaInput}
+                        onChange={(e) => setUserQuotaInput(e.target.value)}
+                      />
+                    ) : null}
+                    <button
+                      type="button"
+                      className="no-pill-btn no-pill-btn-dark"
+                      disabled={usageBusy}
+                      onClick={() => {
+                        const parsedLimit = unlimitedQuota ? 0 : Math.max(1000, Number(userQuotaInput) || 100000);
+                        setUsageBusy(true);
+                        setErrorMsg('');
+                        setStatusMsg('');
+                        void saveUsageSettings({
+                          userQuota: parsedLimit,
+                          tenantQuota: unlimitedQuota ? 0 : undefined,
+                        })
+                          .then((next) => {
+                            setUsage(next);
+                            setUnlimitedQuota(next.settings.userQuota === 0);
+                            setUserQuotaInput(String(next.settings.userQuota || 100000));
+                            setStatusMsg(
+                              next.settings.userQuota === 0
+                                ? 'Daily token quota set to Unlimited.'
+                                : `Daily token quota updated to ${next.settings.userQuota.toLocaleString()}.`,
+                            );
+                          })
+                          .catch((e) => setErrorMsg(e instanceof Error ? e.message : 'Could not save quota limit.'))
+                          .finally(() => setUsageBusy(false));
+                      }}
+                    >
+                      Save Limit
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </section>
         </section>
       ) : null}
 

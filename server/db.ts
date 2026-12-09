@@ -477,6 +477,30 @@ export class WorkspaceDb {
         throw err;
       }
     }
+    // v6: configurable daily token quotas per tenant (NULL = env/default, 0 = unlimited).
+    const v6Applied = this.db
+      .prepare('SELECT 1 FROM schema_migrations WHERE id = ?')
+      .get('v6_configurable_token_quota');
+    if (!v6Applied) {
+      this.db.exec('BEGIN IMMEDIATE;');
+      try {
+        const cols = this.db.prepare('PRAGMA table_info(tenant_settings);').all() as Array<{ name: string }>;
+        const names = new Set(cols.map((c) => c.name));
+        if (!names.has('daily_user_token_quota')) {
+          this.db.exec('ALTER TABLE tenant_settings ADD COLUMN daily_user_token_quota INTEGER;');
+        }
+        if (!names.has('daily_tenant_token_quota')) {
+          this.db.exec('ALTER TABLE tenant_settings ADD COLUMN daily_tenant_token_quota INTEGER;');
+        }
+        this.db
+          .prepare('INSERT INTO schema_migrations (id, applied_at) VALUES (?, ?)')
+          .run('v6_configurable_token_quota', new Date().toISOString());
+        this.db.exec('COMMIT;');
+      } catch (err) {
+        this.db.exec('ROLLBACK;');
+        throw err;
+      }
+    }
   }
 
   private migrateFromLegacyVaultIfNeeded() {

@@ -7,6 +7,7 @@ import {
   DEFAULT_MAX_OUTPUT_TOKENS,
   filterAndRankChatModels,
   isChatCapableModelId,
+  isDeprecatedModelId,
   LlmGateway,
   ModelAvailabilityError,
   PROVIDER_DISPLAY_NAMES,
@@ -16,7 +17,7 @@ import {
   type UnifiedLlmMessage,
   type UnifiedToolCall,
 } from './llmGateway.js';
-import { ProviderTransientError, RateLimitError, throwIfAborted } from './llmErrors.js';
+import { ProviderTransientError, RateLimitError, extractRetryWaitMs, throwIfAborted } from './llmErrors.js';
 
 /** Provider-normalized "ran out of output tokens" finish reasons (Gemini / OpenAI / Anthropic). */
 export function isMaxTokensFinish(reason: string | undefined): boolean {
@@ -26,6 +27,24 @@ export function isMaxTokensFinish(reason: string | undefined): boolean {
 /** Output budget for the single MAX_TOKENS retry: at least double (min 2048), within caps. */
 export function expandedOutputBudget(current: number): number {
   return clampMaxOutputTokens(Math.max(current * 2, 2048));
+}
+
+/** How many OTHER models may pick up a truncated answer before giving up. Keeps a difficult
+ *  question's worst-case cost and latency bounded (at most this many extra model calls). */
+export const MAX_CONTINUATION_HOPS = 2;
+
+/**
+ * "Reasoning" models (OpenAI o-series, gpt-oss, DeepSeek R1/reasoner, QwQ, Nemotron "reasoning"
+ * models, etc.) spend part of the output token budget on hidden chain-of-thought BEFORE writing
+ * the visible answer. With a handful of SAP tool results to review, the default budget can be
+ * used up entirely by that hidden reasoning, leaving an empty visible answer even though the
+ * provider reports a normal "stop" finish reason (not a token-limit finish). Give these models a
+ * larger floor whenever tools are involved, so the reasoning step does not crowd out the answer.
+ */
+export function isReasoningHeavyModel(model: string): boolean {
+  return /gpt-oss|^o\d(?:-|$)|deepseek-r1|deepseek-reasoner|\bqwq\b|\breasoning\b|nemotron|-r1$|thinking/i.test(
+    model,
+  );
 }
 import {
   maskSecretValue,
@@ -289,14 +308,20 @@ export class AiProvidersManager {
       }
       const rankedChat = filterAndRankChatModels(r.provider_type, rawModels);
       const currentPrimaryClean = r.primary_model.replace(/^models\//, '').trim();
-      const needsModelRepair =
-        rankedChat.length > 0 &&
-        (!currentPrimaryClean || !isChatCapableModelId(r.provider_type, currentPrimaryClean));
+      // A saved model is repaired when it is not a chat model, is a retired ID, or is no longer
+      // in the key's (cleaned) model list -- e.g. after an auto-fallback removed it.
+      const isUsable = (m: string) =>
+        Boolean(m) &&
+        isChatCapableModelId(r.provider_type, m) &&
+        !isDeprecatedModelId(r.provider_type, m) &&
+        (rankedChat.length === 0 || rankedChat.includes(m));
+      const needsModelRepair = rankedChat.length > 0 && !isUsable(currentPrimaryClean);
       const repairedPrimary = needsModelRepair ? rankedChat[0]! : currentPrimaryClean;
+      const currentFastClean = (r.fast_model ?? '').replace(/^models\//, '').trim();
       const repairedFast =
-        !r.fast_model || !isChatCapableModelId(r.provider_type, r.fast_model)
+        rankedChat.length > 0 && !isUsable(currentFastClean)
           ? pickHeuristicFastModel(rankedChat, repairedPrimary)
-          : r.fast_model.replace(/^models\//, '').trim();
+          : currentFastClean;
 
       const modelsChanged = JSON.stringify(rankedChat) !== r.available_models_json;
       if (needsModelRepair || modelsChanged || repairedFast !== r.fast_model) {
@@ -316,10 +341,13 @@ export class AiProvidersManager {
           );
       }
 
+      // One source of truth: the key's saved model. The tenant slot (what the header shows and
+      // what chat requests use) is kept identical to it, so Settings and the header never disagree
+      // and a model removed by auto-fallback can't linger in the slot.
       if (
         settings.primary_provider_id === r.provider_id &&
-        settings.primary_model &&
-        !isChatCapableModelId(r.provider_type, settings.primary_model)
+        repairedPrimary &&
+        (settings.primary_model ?? '').replace(/^models\//, '').trim() !== repairedPrimary
       ) {
         this.db.db
           .prepare('UPDATE tenant_settings SET primary_model = ?, updated_at = ? WHERE tenant_id = ?')
@@ -328,7 +356,7 @@ export class AiProvidersManager {
       if (
         settings.fast_provider_id === r.provider_id &&
         settings.fast_model &&
-        !isChatCapableModelId(r.provider_type, settings.fast_model)
+        !isUsable(settings.fast_model.replace(/^models\//, '').trim())
       ) {
         this.db.db
           .prepare('UPDATE tenant_settings SET fast_model = ?, updated_at = ? WHERE tenant_id = ?')
@@ -467,21 +495,42 @@ export class AiProvidersManager {
     return row ? this.rowToStored(row) : null;
   }
 
-  /** Other enabled, validated keys of the same provider vendor for seamless rate-limit / 503 failover. */
+  /**
+   * Other enabled, validated keys for failover: same-vendor sibling keys first (Tier 2),
+   * followed by cross-vendor enabled providers for this tenant (Tier 3).
+   */
   getSiblingProvidersForFailover(
     tenantId: string,
     primary: StoredAiProviderRecord,
   ): StoredAiProviderRecord[] {
+    const CROSS_VENDOR_PRIORITY: Record<AiProviderType, number> = {
+      google: 1,
+      openai: 2,
+      anthropic: 3,
+      groq: 4,
+      openrouter: 5,
+      mistral: 6,
+      ollama: 7,
+      custom: 8,
+    };
     const rows = this.db.db
       .prepare(
         `SELECT * FROM ai_providers
-         WHERE tenant_id = ? AND provider_type = ? AND provider_id != ? AND enabled = 1 AND connected = 1
+         WHERE tenant_id = ? AND provider_id != ? AND enabled = 1 AND connected = 1
          ORDER BY updated_at DESC`,
       )
-      .all(tenantId, primary.provider, primary.id) as unknown as DbProviderRow[];
+      .all(tenantId, primary.id) as unknown as DbProviderRow[];
     return rows
       .filter((r) => isValidatedProviderRow(r, parseModelList(r.available_models_json)))
-      .map((r) => this.rowToStored(r));
+      .map((r) => this.rowToStored(r))
+      .sort((a, b) => {
+        const aSame = a.provider === primary.provider ? 0 : 1;
+        const bSame = b.provider === primary.provider ? 0 : 1;
+        if (aSame !== bSame) return aSame - bSame;
+        const aPrio = CROSS_VENDOR_PRIORITY[a.provider] ?? 99;
+        const bPrio = CROSS_VENDOR_PRIORITY[b.provider] ?? 99;
+        return aPrio - bPrio;
+      });
   }
 
   /**
@@ -846,26 +895,66 @@ const MODEL_COOLDOWN_MS = (() => {
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 300_000;
 })();
 const modelCooldownUntil = new Map<string, number>();
+const freeModelInFlight = new Set<string>();
 
 function cooldownKey(providerId: string, model: string): string {
-  return `${providerId}::${model}`;
+  return `${providerId}:${model}`;
 }
 function isCoolingDown(providerId: string, model: string, now = Date.now()): boolean {
   const until = modelCooldownUntil.get(cooldownKey(providerId, model));
   return until !== undefined && until > now;
 }
-function markCoolingDown(providerId: string, model: string, now = Date.now()): void {
-  if (MODEL_COOLDOWN_MS > 0) modelCooldownUntil.set(cooldownKey(providerId, model), now + MODEL_COOLDOWN_MS);
+function markCoolingDown(
+  providerId: string,
+  model: string,
+  cooldownMs = MODEL_COOLDOWN_MS,
+  now = Date.now(),
+): void {
+  if (cooldownMs > 0) {
+    modelCooldownUntil.set(cooldownKey(providerId, model), now + cooldownMs);
+  }
+}
+function isFreeModelBusy(providerId: string, model: string): boolean {
+  return model.toLowerCase().endsWith(':free') && freeModelInFlight.has(cooldownKey(providerId, model));
+}
+function isModelEligible(providerId: string, model: string): boolean {
+  return !isCoolingDown(providerId, model) && !isFreeModelBusy(providerId, model);
 }
 /** Test helper. */
 export function resetModelCooldowns(): void {
   modelCooldownUntil.clear();
+  freeModelInFlight.clear();
 }
 function fallbackEnabled(): boolean {
   return process.env.LLM_MODEL_FALLBACK !== 'false';
 }
 function fallbackNoticeEnabled(): boolean {
   return process.env.LLM_FALLBACK_NOTICE !== 'false';
+}
+
+/** Model rounds per question (tool rounds + the final answer round). LLM_MAX_TURNS=2..10. */
+const DEFAULT_MAX_TURNS = (() => {
+  const n = Number(process.env.LLM_MAX_TURNS);
+  return Number.isFinite(n) && n >= 2 ? Math.min(10, Math.floor(n)) : 6;
+})();
+
+/** Added to the system prompt for the forced last round, when the model may no longer call tools. */
+export const FINAL_ANSWER_INSTRUCTION =
+  'FINAL ANSWER STEP: you cannot call any more tools now. Using ONLY the tool results already in ' +
+  "this conversation, write the complete answer to the user's latest question (key numbers, a short " +
+  'table, and a ```chart block if a comparison or trend was asked for). If some requested data was ' +
+  'not available, say so in one line and present the closest data you did get. Do not describe ' +
+  'which tools you would call next.';
+
+/** Shown only when the model returns no text even after the forced final round. */
+export function buildNoAnswerFallback(executions: ToolExecutionSummary[]): string {
+  const ok = executions.filter((e) => e.status === 'success' || e.status === 'fallback_rag').length;
+  const names = [...new Set(executions.map((e) => e.toolName))].slice(0, 5).join(', ');
+  return (
+    `I ran ${executions.length} data lookup${executions.length === 1 ? '' : 's'} ` +
+    `(${ok} succeeded: ${names}), but the model did not write an answer from the results. ` +
+    'Please ask again, ask a narrower question, or switch to a stronger model in the header.'
+  );
 }
 
 const DEFAULT_TURN_WALL_CLOCK_MS = (() => {
@@ -933,6 +1022,8 @@ export async function executeProviderChat(params: {
 }): Promise<{
   text: string;
   model: string;
+  /** Provider record actually used (differs from the requested one after sibling-key failover). */
+  providerId?: string;
   providerLabel: string;
   usage: { inputTokens: number; outputTokens: number };
   finishReason: string;
@@ -950,7 +1041,7 @@ export async function executeProviderChat(params: {
   const gateway = params.gateway ?? new LlmGateway();
   const maxToolCallsCap = Math.min(8, Math.max(1, params.maxToolCallsPerTurn ?? 8));
   const clampedMaxTokens = clampMaxOutputTokens(params.maxTokens, DEFAULT_MAX_OUTPUT_TOKENS);
-  const maxTurns = 6;
+  const maxTurns = DEFAULT_MAX_TURNS;
   const wallClockBudgetMs = params.maxWallClockMs ?? DEFAULT_TURN_WALL_CLOCK_MS;
   const chatStartedAt = Date.now();
   const allExecutions: ToolExecutionSummary[] = [];
@@ -969,37 +1060,64 @@ export async function executeProviderChat(params: {
   const toolResultCache = new Map<string, string>();
 
   let maxTokensRetryUsed = false;
-  let currentMaxTokens = clampedMaxTokens;
+  // Reasoning models (gpt-oss, o-series, DeepSeek R1, Nemotron "reasoning" models, ...) spend
+  // output budget on hidden chain-of-thought before the visible answer. With several SAP tool
+  // results to digest, the default 1536-token budget is often used up by that hidden reasoning
+  // alone, so the visible answer comes back empty even on a normal (non-truncated) finish. Start
+  // these models with a larger floor whenever tools are in play.
+  // Cap at 3072 on OpenRouter/Groq to respect tight credit reservations and TPM limits;
+  // finishReason === 'length' still retries higher when needed.
+  const reasoningFloorTarget =
+    activeProvider.provider === 'openrouter' || activeProvider.provider === 'groq' ? 3072 : 6000;
+  const reasoningFloor =
+    params.tools.length > 0 && isReasoningHeavyModel(activeModelForRun)
+      ? clampMaxOutputTokens(reasoningFloorTarget)
+      : 0;
+  let currentMaxTokens = Math.max(clampedMaxTokens, reasoningFloor);
+  // Per-round options read by callModel (set before each round).
+  let turnToolChoice: 'auto' | 'none' = 'auto';
+  let turnSystemSuffix = '';
 
-  const callModel = (
+  const callModel = async (
     targetProvider: StoredAiProviderRecord,
     model: string,
     messagesForTurn: UnifiedLlmMessage[],
     toolsForTurn: ProviderToolDeclaration[],
     maxAttempts?: number,
-  ) =>
-    gateway.invokeTurn({
-      providerType: targetProvider.provider,
-      providerLabel: targetProvider.label,
-      apiKey: targetProvider.apiKey,
-      baseUrl: targetProvider.baseUrl ?? '',
-      model,
-      systemInstruction: params.systemInstruction,
-      messages: messagesForTurn,
-      tools: toolsForTurn,
-      maxTokens: currentMaxTokens,
-      temperature: runTemperature,
-      onTokenDelta: params.onTokenDelta,
-      signal: params.signal,
-      ...(maxAttempts !== undefined ? { maxAttempts } : {}),
-    });
+  ) => {
+    const isFree = model.toLowerCase().endsWith(':free');
+    const slotKey = cooldownKey(targetProvider.id, model);
+    if (isFree) freeModelInFlight.add(slotKey);
+    try {
+      return await gateway.invokeTurn({
+        providerType: targetProvider.provider,
+        providerLabel: targetProvider.label,
+        apiKey: targetProvider.apiKey,
+        baseUrl: targetProvider.baseUrl ?? '',
+        model,
+        systemInstruction: turnSystemSuffix
+          ? `${params.systemInstruction}\n\n${turnSystemSuffix}`
+          : params.systemInstruction,
+        messages: messagesForTurn,
+        tools: toolsForTurn,
+        ...(toolsForTurn.length > 0 && turnToolChoice === 'none' ? { toolChoice: 'none' as const } : {}),
+        maxTokens: currentMaxTokens,
+        temperature: runTemperature,
+        onTokenDelta: params.onTokenDelta,
+        signal: params.signal,
+        ...(maxAttempts !== undefined ? { maxAttempts } : {}),
+      });
+    } finally {
+      if (isFree) freeModelInFlight.delete(slotKey);
+    }
+  };
 
-  /** Other models on the same key, best-ranked first, skipping ones that are cooling down. */
+  /** Other models on the same key, best-ranked first, skipping cooled-down or busy :free ones. */
   const alternativeModels = (targetProvider: StoredAiProviderRecord, currentModel: string): string[] =>
     (targetProvider.availableModels ?? [])
       .map((m) => m.replace(/^models\//, '').trim())
       .filter((m, i, arr) => m && m !== currentModel && arr.indexOf(m) === i)
-      .filter((m) => !isCoolingDown(targetProvider.id, m))
+      .filter((m) => isModelEligible(targetProvider.id, m))
       .slice(0, 2);
 
   const invokeModelTurn = async (
@@ -1008,59 +1126,74 @@ export async function executeProviderChat(params: {
   ) => {
     throwIfAborted(params.signal);
     try {
-      // A model that just failed with 503/504 is skipped for a short time, so follow-up
-      // messages go straight to a healthy model instead of waiting through more retries.
-      if (fallbackEnabled() && isCoolingDown(activeProvider.id, activeModelForRun)) {
+      // Skip any model currently in cooldown or busy on a :free concurrency slot.
+      if (fallbackEnabled() && !isModelEligible(activeProvider.id, activeModelForRun)) {
         const alt = alternativeModels(activeProvider, activeModelForRun)[0];
         if (alt) {
           fellBackFrom = fellBackFrom ?? activeModelForRun;
           activeModelForRun = alt;
           failoverCount += 1;
+        } else {
+          for (const sibling of params.siblingProviders ?? []) {
+            const sibModel = [sibling.activeModel, ...(sibling.availableModels ?? [])]
+              .map((m) => m.replace(/^models\//, '').trim())
+              .find((m) => Boolean(m) && isModelEligible(sibling.id, m));
+            if (sibModel) {
+              fellBackFrom = fellBackFrom ?? activeModelForRun;
+              activeProvider = sibling;
+              activeModelForRun = sibModel;
+              failoverCount += 1;
+              break;
+            }
+          }
         }
       }
       try {
         return await callModel(activeProvider, activeModelForRun, messagesForTurn, toolsForTurn);
       } catch (err) {
         const isTransient = err instanceof ProviderTransientError;
-        const isQuota = err instanceof RateLimitError;
-        if ((!isTransient && !isQuota) || !fallbackEnabled()) throw err;
+        const isRateLimit = err instanceof RateLimitError;
+        if ((!isTransient && !isRateLimit) || !fallbackEnabled()) throw err;
 
-        if (isTransient) {
-          markCoolingDown(activeProvider.id, activeModelForRun);
-          for (const alt of alternativeModels(activeProvider, activeModelForRun)) {
-            throwIfAborted(params.signal);
-            params.onPhaseStatus?.('fallback', `Switching to ${alt}...`);
-            try {
-              // Shorter retry budget on fallbacks keeps the worst case bounded.
-              const out = await callModel(activeProvider, alt, messagesForTurn, toolsForTurn, 2);
-              fellBackFrom = fellBackFrom ?? activeModelForRun;
-              activeModelForRun = alt;
-              failoverCount += 1;
-              return out;
-            } catch (altErr) {
-              if (altErr instanceof ProviderTransientError) {
-                markCoolingDown(activeProvider.id, alt);
-                continue;
-              }
-              if (altErr instanceof RateLimitError) {
-                markCoolingDown(activeProvider.id, alt);
-                break;
-              }
-              throw altErr;
+        markCoolingDown(
+          activeProvider.id,
+          activeModelForRun,
+          isRateLimit ? extractRetryWaitMs(err) : MODEL_COOLDOWN_MS,
+        );
+
+        // Tier 1: Same provider key, alternate non-cooled-down model.
+        for (const alt of alternativeModels(activeProvider, activeModelForRun)) {
+          throwIfAborted(params.signal);
+          params.onPhaseStatus?.('fallback', `Switching to ${alt}...`);
+          try {
+            const out = await callModel(activeProvider, alt, messagesForTurn, toolsForTurn, 2);
+            fellBackFrom = fellBackFrom ?? activeModelForRun;
+            activeModelForRun = alt;
+            failoverCount += 1;
+            return out;
+          } catch (altErr) {
+            if (altErr instanceof ProviderTransientError) {
+              markCoolingDown(activeProvider.id, alt, MODEL_COOLDOWN_MS);
+              continue;
             }
+            if (altErr instanceof RateLimitError) {
+              markCoolingDown(activeProvider.id, alt, extractRetryWaitMs(altErr));
+              continue;
+            }
+            throw altErr;
           }
         }
 
-        // Same-vendor sibling API key failover (when multiple keys are connected for this provider)
+        // Tier 2 (same-vendor sibling keys) & Tier 3 (cross-vendor enabled providers for tenant).
         for (const sibling of params.siblingProviders ?? []) {
           const sibModels = [sibling.activeModel, ...(sibling.availableModels ?? [])]
             .map((m) => m.replace(/^models\//, '').trim())
             .filter((m, i, arr) => Boolean(m) && arr.indexOf(m) === i)
-            .filter((m) => !isCoolingDown(sibling.id, m))
+            .filter((m) => isModelEligible(sibling.id, m))
             .slice(0, 2);
           for (const sibModel of sibModels) {
             throwIfAborted(params.signal);
-            params.onPhaseStatus?.('fallback', `Trying alternate ${sibling.label} key...`);
+            params.onPhaseStatus?.('fallback', `Switching to ${sibling.label} (${sibModel})...`);
             try {
               const out = await callModel(sibling, sibModel, messagesForTurn, toolsForTurn, 2);
               fellBackFrom = fellBackFrom ?? activeModelForRun;
@@ -1069,8 +1202,12 @@ export async function executeProviderChat(params: {
               failoverCount += 1;
               return out;
             } catch (sibErr) {
-              if (sibErr instanceof ProviderTransientError || sibErr instanceof RateLimitError) {
-                markCoolingDown(sibling.id, sibModel);
+              if (sibErr instanceof ProviderTransientError) {
+                markCoolingDown(sibling.id, sibModel, MODEL_COOLDOWN_MS);
+                continue;
+              }
+              if (sibErr instanceof RateLimitError) {
+                markCoolingDown(sibling.id, sibModel, extractRetryWaitMs(sibErr));
                 continue;
               }
               throw sibErr;
@@ -1107,13 +1244,24 @@ export async function executeProviderChat(params: {
   for (let turn = 0; turn < maxTurns; turn += 1) {
     const budgetExhausted =
       turn > 0 && allExecutions.length > 0 && Date.now() - chatStartedAt >= wallClockBudgetMs;
-    const toolsForTurn =
-      totalToolCallsExecuted >= maxToolCallsCap || budgetExhausted ? [] : params.tools;
+    // The last allowed round, a used-up tool budget or an expired time budget all make this the
+    // FINAL round: tools stay declared (providers such as OpenRouter validate the earlier tool
+    // calls against them) but tool_choice is 'none', so the model must write its answer.
+    // Before this fix the loop could spend every round on tool calls and return empty text.
+    const finalTurn =
+      params.tools.length > 0 &&
+      turn > 0 &&
+      (totalToolCallsExecuted >= maxToolCallsCap || budgetExhausted || turn === maxTurns - 1);
+    const toolsForTurn = params.tools;
+    turnToolChoice = finalTurn ? 'none' : 'auto';
+    turnSystemSuffix = finalTurn ? FINAL_ANSWER_INSTRUCTION : '';
     const runTurn = async () => {
       const turnStarted = Date.now();
       params.onPhaseStatus?.(
         'llm',
-        toolsForTurn.length > 0 ? `Thinking with ${activeModelForRun}...` : `Writing final answer...`,
+        toolsForTurn.length > 0 && !finalTurn
+          ? `Thinking with ${activeModelForRun}...`
+          : `Writing final answer...`,
       );
       const out = await invokeModelTurn(messages, toolsForTurn);
       const dur = Date.now() - turnStarted;
@@ -1131,6 +1279,8 @@ export async function executeProviderChat(params: {
     };
 
     let res = await runTurn();
+    // Some providers ignore tool_choice "none"; tool calls in the final round are dropped.
+    if (finalTurn && res.toolCalls.length > 0) res = { ...res, toolCalls: [] };
 
     // MAX_TOKENS: retry this turn ONCE per run with an expanded budget (within caps) instead of
     // returning a truncated or empty answer. Thinking models often spend the whole budget
@@ -1142,6 +1292,81 @@ export async function executeProviderChat(params: {
         currentMaxTokens = expanded;
         if (res.text && params.onTokenDelta) params.onStreamReset?.();
         res = await runTurn();
+        if (finalTurn && res.toolCalls.length > 0) res = { ...res, toolCalls: [] };
+      }
+    }
+
+    // Still truncated after the same model's own retry: hand the partial answer to OTHER
+    // connected models (same key's alternates, then sibling keys) and have each continue where
+    // the last one stopped, instead of cutting the answer off. Bounded to MAX_CONTINUATION_HOPS
+    // extra calls so a genuinely huge answer cannot run away in cost or latency.
+    let continuedWithOtherModel = false;
+    if (isMaxTokensFinish(res.finishReason) && res.toolCalls.length === 0 && res.text.trim()) {
+      const triedThisRun = new Set<string>([`${activeProvider.id}:${activeModelForRun}`]);
+      let combinedText = res.text;
+      let hop = 0;
+      while (hop < MAX_CONTINUATION_HOPS) {
+        const candidates: Array<{ provider: StoredAiProviderRecord; model: string }> = [
+          ...alternativeModels(activeProvider, activeModelForRun).map((model) => ({
+            provider: activeProvider,
+            model,
+          })),
+          ...(params.siblingProviders ?? []).flatMap((sibling) =>
+            [sibling.activeModel, ...(sibling.availableModels ?? [])]
+              .map((m) => m.replace(/^models\//, '').trim())
+              .filter((m, i, arr) => Boolean(m) && arr.indexOf(m) === i)
+              .map((model) => ({ provider: sibling, model })),
+          ),
+        ].filter(
+          (c) => !triedThisRun.has(`${c.provider.id}:${c.model}`) && !isCoolingDown(c.provider.id, c.model),
+        );
+        const next = candidates[0];
+        if (!next) break;
+        triedThisRun.add(`${next.provider.id}:${next.model}`);
+        hop += 1;
+
+        const continuationBudget = isReasoningHeavyModel(next.model)
+          ? Math.max(currentMaxTokens, clampMaxOutputTokens(6000))
+          : currentMaxTokens;
+        currentMaxTokens = continuationBudget; // callModel reads this closure variable at call time
+        params.onPhaseStatus?.('fallback', `Output limit reached, continuing with ${next.model}...`);
+        const continuationMessages: UnifiedLlmMessage[] = [
+          ...messages,
+          { role: 'assistant', content: combinedText },
+          {
+            role: 'user',
+            content:
+              'Your answer above was cut off by an output-length limit, mid-way through. ' +
+              'Continue writing it from exactly where it stopped. Do not repeat or restate ' +
+              'anything already written above, and do not re-introduce the answer.',
+          },
+        ];
+        throwIfAborted(params.signal);
+        try {
+          const started = Date.now();
+          const out = await callModel(next.provider, next.model, continuationMessages, [], 2);
+          const dur = Date.now() - started;
+          llmMs += dur;
+          totalInputTokens += out.usage.inputTokens;
+          totalOutputTokens += out.usage.outputTokens;
+          params.onLlmTurnSpan?.({
+            model: next.model,
+            inputTokens: out.usage.inputTokens,
+            outputTokens: out.usage.outputTokens,
+            durationMs: dur,
+            finishReason: out.finishReason,
+          });
+          if (!out.text.trim()) break; // this model had nothing to add either; stop handing off
+          combinedText = `${combinedText}${out.text}`;
+          activeProvider = next.provider;
+          activeModelForRun = next.model;
+          failoverCount += 1;
+          continuedWithOtherModel = true;
+          res = { ...res, text: combinedText, finishReason: out.finishReason, toolCalls: [] };
+          if (!isMaxTokensFinish(out.finishReason)) break; // finished normally: no more hops needed
+        } catch {
+          break; // this candidate failed outright; stop handing off rather than throwing mid-answer
+        }
       }
     }
     lastFinishReason = res.finishReason;
@@ -1153,7 +1378,13 @@ export async function executeProviderChat(params: {
             'an answer. Ask for a shorter answer, or choose a model with a larger output limit.',
         );
       }
-      const notice = `\n\n_(Answer stopped at the ${currentMaxTokens}-token output limit. Ask me to continue for the rest.)_`;
+      const notice = `\n\n_(Answer stopped at the ${currentMaxTokens}-token output limit, even after handing off to another model. Ask me to continue for the rest.)_`;
+      res = { ...res, text: `${res.text}${notice}` };
+      params.onTokenDelta?.(notice);
+    } else if (continuedWithOtherModel && res.text) {
+      // The hand-off actually finished the answer: say so plainly, since a different model wrote
+      // the end of it (and each extra model call has its own cost on the active key).
+      const notice = `\n\n_(Output limit reached partway through; ${activeModelForRun} finished writing the answer.)_`;
       res = { ...res, text: `${res.text}${notice}` };
       params.onTokenDelta?.(notice);
     }
@@ -1221,6 +1452,7 @@ export async function executeProviderChat(params: {
       return {
         text: finalText || 'Approval required before executing state-changing action(s).',
         model: activeModelForRun,
+        providerId: activeProvider.id,
         providerLabel: activeProvider.label,
         usage: {
           inputTokens: totalInputTokens,
@@ -1262,6 +1494,62 @@ export async function executeProviderChat(params: {
     }
   }
 
+  // Safety net: tools ran but no text came back (e.g. the model returned an empty final round).
+  // One rescue round WITHOUT tool declarations, then a clear message instead of an empty reply.
+  if (!finalText.trim() && allExecutions.length > 0) {
+    throwIfAborted(params.signal);
+    turnToolChoice = 'auto';
+    turnSystemSuffix = FINAL_ANSWER_INSTRUCTION;
+    // Reasoning models can also burn the ENTIRE budget on hidden chain-of-thought on this very
+    // rescue round. If so, expand the budget once (same mechanism as the in-loop MAX_TOKENS
+    // retry) before giving up, rather than reporting no answer at all.
+    if (!maxTokensRetryUsed) {
+      const expanded = expandedOutputBudget(currentMaxTokens);
+      if (expanded > currentMaxTokens) {
+        maxTokensRetryUsed = true;
+        currentMaxTokens = expanded;
+      }
+    }
+    try {
+      params.onPhaseStatus?.('llm', 'Writing final answer...');
+      const runRescue = async () => {
+        const started = Date.now();
+        const out = await invokeModelTurn(messages, []);
+        const dur = Date.now() - started;
+        llmMs += dur;
+        totalInputTokens += out.usage.inputTokens;
+        totalOutputTokens += out.usage.outputTokens;
+        params.onLlmTurnSpan?.({
+          model: activeModelForRun,
+          inputTokens: out.usage.inputTokens,
+          outputTokens: out.usage.outputTokens,
+          durationMs: dur,
+          finishReason: out.finishReason,
+        });
+        return out;
+      };
+      let out = await runRescue();
+      // Truncated by the token budget (not just "no text"): expand once more and retry this
+      // same rescue round, instead of accepting a truncated/empty answer.
+      if (isMaxTokensFinish(out.finishReason) && !out.text.trim()) {
+        const expanded = expandedOutputBudget(currentMaxTokens);
+        if (expanded > currentMaxTokens) {
+          currentMaxTokens = expanded;
+          out = await runRescue();
+        }
+      }
+      lastFinishReason = out.finishReason;
+      if (out.text.trim()) finalText = out.text; // already streamed by the adapter
+    } catch (err) {
+      if (params.signal?.aborted) throw err;
+      // fall through to the plain-language fallback below
+    }
+    if (!finalText.trim()) {
+      finalText = buildNoAnswerFallback(allExecutions);
+      params.onTokenDelta?.(finalText);
+    }
+  }
+
   if (fellBackFrom && fallbackNoticeEnabled() && finalText) {
     const notice = `\n\n_(${fellBackFrom} was overloaded, so this answer came from ${activeModelForRun}.)_`;
     finalText += notice;
@@ -1271,6 +1559,7 @@ export async function executeProviderChat(params: {
   return {
     text: finalText,
     model: activeModelForRun,
+    providerId: activeProvider.id,
     providerLabel: activeProvider.label,
     usage: {
       inputTokens: totalInputTokens,

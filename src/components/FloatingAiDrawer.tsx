@@ -8,6 +8,7 @@ import {
   Maximize2,
   Minimize2,
   Sparkles,
+  Square,
   X,
 } from 'lucide-react';
 import { useChatEngine, useWorkspaceSnapshot } from '../store/appStore.js';
@@ -86,7 +87,7 @@ export function FloatingAiDrawer({
   onConnectApp?: () => void;
 }) {
   const { snapshot } = useWorkspaceSnapshot();
-  const { messages, loading, sendMessage } = useChatEngine();
+  const { messages, loading, sendMessage, stopGeneration } = useChatEngine();
   const suggestedPrompts = buildDynamicSuggestedPrompts(snapshot);
   const chatIsEmpty = messages.every((m) => m.id === 'welcome');
 
@@ -400,14 +401,25 @@ export function FloatingAiDrawer({
                 onChange={(e) => setInput(e.target.value)}
                 placeholder="Ask AI or run connected tools..."
               />
-              <button
-                type="submit"
-                className="advisor-send-btn"
-                aria-label="Send message"
-                disabled={loading}
-              >
-                <ArrowUp size={16} strokeWidth={2.5} />
-              </button>
+              {loading ? (
+                <button
+                  type="button"
+                  className="advisor-send-btn advisor-stop-btn"
+                  aria-label="Stop generating"
+                  title="Stop generating"
+                  onClick={stopGeneration}
+                >
+                  <Square size={14} fill="currentColor" />
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  className="advisor-send-btn"
+                  aria-label="Send message"
+                >
+                  <ArrowUp size={16} strokeWidth={2.5} />
+                </button>
+              )}
             </form>
           </div>
         </>

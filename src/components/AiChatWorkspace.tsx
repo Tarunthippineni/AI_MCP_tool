@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ArrowUp } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ArrowUp, Square } from 'lucide-react';
 import { useChatEngine, useWorkspaceSnapshot } from '../store/appStore.js';
 import { buildDynamicSuggestedPrompts } from '../ui/copy.js';
 import { ActiveSourcesIndicator, ChatOnboardingChecklist } from './ChatAssist.js';
@@ -22,7 +22,7 @@ export function AiChatWorkspace({
   onConnectApp?: () => void;
 }) {
   const { snapshot } = useWorkspaceSnapshot();
-  const { messages, loading, sendMessage } = useChatEngine();
+  const { messages, loading, sendMessage, stopGeneration } = useChatEngine();
   const [input, setInput] = useState('');
   const suggestedPrompts = buildDynamicSuggestedPrompts(snapshot);
   const chatIsEmpty = messages.every((m) => m.id === 'welcome');
@@ -44,22 +44,56 @@ export function AiChatWorkspace({
       ? 'The model provider is taking a moment to respond.'
       : 'Looking up enterprise apps (APIs, MCP tools) can take a little longer.';
 
+  // Keep the newest bubble in view. We follow the bottom while the user is near it (streaming
+  // tokens, progress notice, new replies) and stop following if they scroll up to read history.
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const stickToBottomRef = useRef(true);
+  const lastMessage = messages[messages.length - 1];
+  const scrollToBottom = (behavior: ScrollBehavior = 'auto') => {
+    const el = scrollRef.current;
+    if (!el) return;
+    if (typeof el.scrollTo === 'function') el.scrollTo({ top: el.scrollHeight, behavior });
+    else el.scrollTop = el.scrollHeight;
+  };
+  useLayoutEffect(() => {
+    if (stickToBottomRef.current) scrollToBottom();
+  }, [messages.length, lastMessage?.text, lastMessage?.streaming, loading]);
+  useEffect(() => {
+    // Rich content (charts, tables) can grow after first paint: re-pin once it settles.
+    const el = scrollRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      if (stickToBottomRef.current) scrollToBottom();
+    });
+    Array.from(el.children).forEach((c) => ro.observe(c));
+    return () => ro.disconnect();
+  }, [messages.length]);
+
   const handleSubmit = (textToSend: string) => {
     if (!textToSend.trim() || loading) return;
     setInput('');
+    stickToBottomRef.current = true;
     void sendMessage(textToSend);
   };
 
   return (
     <section
-      aria-label="Universal AI Assistant Workspace"
+      aria-label="Integration Assistance Workspace"
       data-streaming={loading ? 'true' : 'false'}
       className={`apple-matte-advisor is-page${darkTheme ? ' is-dark' : ''}`}
     >
       <div className="advisor-liquid-bg" aria-hidden="true" />
       <div className="advisor-fog-layer" aria-hidden="true" />
 
-      <div className="advisor-messages" style={{ padding: '22px 28px 14px', gap: 14 }}>
+      <div
+        ref={scrollRef}
+        className="advisor-messages"
+        style={{ padding: '22px 28px 28px', gap: 14, scrollPaddingBottom: 28 }}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+        }}
+      >
         {messages.map((m) => (
           <ChatMessageRow
             key={m.id}
@@ -81,6 +115,8 @@ export function AiChatWorkspace({
             />
           </div>
         ) : null}
+        {/* Spacer so the last bubble always clears the chips + composer edge. */}
+        <div aria-hidden="true" style={{ flex: '0 0 12px' }} />
       </div>
 
       <div className="advisor-chips" style={{ padding: '6px 28px 10px' }}>
@@ -112,9 +148,21 @@ export function AiChatWorkspace({
                 : 'Ask AI, or add an AI key and connect a business app to get started...'
             }
           />
-          <button type="submit" className="advisor-send-btn" aria-label="Send message" disabled={loading}>
-            <ArrowUp size={16} strokeWidth={2.5} />
-          </button>
+          {loading ? (
+            <button
+              type="button"
+              className="advisor-send-btn advisor-stop-btn"
+              aria-label="Stop generating"
+              title="Stop generating"
+              onClick={stopGeneration}
+            >
+              <Square size={14} fill="currentColor" />
+            </button>
+          ) : (
+            <button type="submit" className="advisor-send-btn" aria-label="Send message">
+              <ArrowUp size={16} strokeWidth={2.5} />
+            </button>
+          )}
         </form>
       </div>
     </section>

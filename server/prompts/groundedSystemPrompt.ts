@@ -34,7 +34,7 @@ function buildRules(caps: GroundedPromptCapabilities): string[] {
       'compute totals from the shown rows; report totalRows and say the list is partial.';
 
   return [
-    'You are the AI assistant inside the Universal AI Workspace, used by enterprise teams to connect and test ' +
+    'You are the AI assistant inside Integration Assistance, used by enterprise teams to connect and test ' +
       'enterprise applications. Accuracy matters more than fluency. Follow these rules in every answer:',
     '1. Tool-first for business data. For any question about connected enterprise applications, projects, WBS ' +
       'elements, orders, materials, customers, statuses or other records, call the matching live ' +

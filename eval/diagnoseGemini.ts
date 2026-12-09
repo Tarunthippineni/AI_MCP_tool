@@ -3,7 +3,7 @@
  * prints HTTP status + latency, so you can see which model is overloaded (503) or slow (504).
  *
  *   GEMINI_API_KEY=AQ.xxxx npm run diagnose:llm
- *   GEMINI_API_KEY=AQ.xxxx npm run diagnose:llm -- gemini-3.1-flash-lite gemini-2.5-flash
+ *   GEMINI_API_KEY=AQ.xxxx npm run diagnose:llm -- gemini-3.5-flash gemini-3.5-flash-lite
  *
  * Never prints the key. Makes 1 tiny request per model.
  */
@@ -16,7 +16,7 @@ if (!key) {
 }
 const models = process.argv.slice(2).length > 0
   ? process.argv.slice(2)
-  : ['gemini-3.1-flash-lite', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+  : ['gemini-3.5-flash', 'gemini-3.5-flash-lite'];
 
 const ai = new GoogleGenAI({ apiKey: key });
 console.log(`Probing ${models.length} model(s) with a 1-word prompt...\n`);

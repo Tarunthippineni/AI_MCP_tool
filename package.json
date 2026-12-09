@@ -1,12 +1,12 @@
 {
-  "name": "universal-ai-chat-workspace",
+  "name": "integration-assistance",
   "version": "1.1.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
     "dev:server": "tsx watch server/index.ts",
-    "dev:full": "node -e \"import('node:child_process').then(({spawn})=>{const s=spawn(process.execPath,['--import','tsx','server/index.ts'],{stdio:'inherit'});const w=spawn(process.platform==='win32'?'npx.cmd':'npx',['vite'],{stdio:'inherit',env:{...process.env,VITE_EXTERNAL_BACKEND:'true'},shell:process.platform==='win32'});const end=()=>{s.kill();w.kill();};process.on('SIGINT',end);process.on('SIGTERM',end);})\"",
+    "dev:full": "node -e \"import('node:child_process').then(({spawn})=>{const args=process.allowedNodeEnvironmentFlags.has('--use-system-ca')?['--use-system-ca','--import','tsx','server/index.ts']:['--import','tsx','server/index.ts'];const s=spawn(process.execPath,args,{stdio:'inherit'});const w=spawn(process.platform==='win32'?'npx.cmd':'npx',['vite'],{stdio:'inherit',env:{...process.env,VITE_EXTERNAL_BACKEND:'true'},shell:process.platform==='win32'});const end=()=>{s.kill();w.kill();};process.on('SIGINT',end);process.on('SIGTERM',end);})\"",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",

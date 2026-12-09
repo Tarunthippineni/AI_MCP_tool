@@ -25,12 +25,19 @@ export function toUserFriendlyError(
   }
 
   const raw = err instanceof Error ? err.message : String(err ?? '');
+  const cause = err instanceof Error && 'cause' in err ? (err.cause as { code?: string; message?: string } | undefined) : undefined;
+  const causeDetail = [cause?.code, cause?.message].filter(Boolean).join(' ');
   const trimmed = raw.trim();
   if (!trimmed) return fallback;
 
-  const lower = trimmed.toLowerCase();
+  const lower = `${trimmed} ${causeDetail}`.toLowerCase();
+  if (lower.includes('self_signed_cert') || lower.includes('unable_to_verify_leaf_signature') || lower.includes('untrusted_root')) {
+    return 'TLS certificate verification failed when connecting to the target server. Start the server with Node --use-system-ca or set NODE_EXTRA_CA_CERTS.';
+  }
   if (lower.includes('econnrefused') || lower.includes('fetch failed')) {
-    return 'Could not connect to the target server. Check that the service is running and the URL is reachable.';
+    return causeDetail
+      ? `Could not connect to the target server (${causeDetail}). Check that the service is running and the URL is reachable.`
+      : 'Could not connect to the target server. Check that the service is running and the URL is reachable.';
   }
   if (lower.includes('enotfound') || lower.includes('eai_again')) {
     return 'The server host could not be found. Check the URL spelling and your network connection.';

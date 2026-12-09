@@ -1,0 +1,176 @@
+# Hand-curated overlay keyed by operationId. Source: "SAP S/4HANA Cloud - API Specification"
+# (5 create APIs, tested 26 Nov 2026). Always write "Use when" and "Do NOT use for".
+# backend = BTP destination name (HTTP destination to https://<tenant>-api.s4hana.cloud.sap)
+defaults:
+  version: "1"
+  backend: S4_CLOUD
+operations:
+
+  create_product:
+    domain: Master Data
+    scope: masterdata.write
+    risk: high
+    csrf_path: /sap/opu/odata4/sap/api_product/srvd_a2x/sap/product/0002/Product
+    response_fields: [Product, ProductType, IndustrySector, BaseUnit, IsBatchManagementRequired, CreationDateTime, CreatedByUser]
+    summary: >
+      Create a NEW product / material master (e.g. finished good FERT) with plant, sales and valuation views
+      in one call (OData V4 API_PRODUCT). Use when the user asks to create a material or product.
+      Do NOT use to read or change an existing product. The Product ID must be new, re-posting an
+      existing ID fails as a duplicate. Call get_product afterwards to verify.
+    examples: ["create material FG-1004", "create a finished good product in plant AA01", "set up a new FERT product with batch management"]
+    tags: [material master, product, FERT, MM01, API_PRODUCT]
+    post_hint: "Verify with get_product (all views)."
+
+  get_product:
+    domain: Master Data
+    scope: masterdata.read
+    risk: low
+    summary: >
+      Read ONE product with all views (description, plant, sales, valuation, tax) by product ID. Use when
+      the user wants to check or verify a product such as FG-1004. Do NOT use to create products or to
+      search for products by description.
+    examples: ["show product FG-1004", "check material FG-1004 was created", "what plants is FG-1004 in"]
+    tags: [material master, product, read back]
+
+  create_purchase_order:
+    domain: Procurement
+    scope: procurement.write
+    risk: high
+    csrf_path: /sap/opu/odata4/sap/api_purchaseorder_2/srvd_a2x/sap/purchaseorder/0001/PurchaseOrder
+    response_fields: [PurchaseOrder, PurchaseOrderType, Supplier, CompanyCode, PurchasingOrganization, DocumentCurrency, PricingDocument, CreationDate]
+    summary: >
+      Create a NEW purchase order (OData V4 API_PURCHASEORDER_2), tested with service PO type ZSER with item,
+      schedule line and account assignment. Use when the user asks to raise or create a PO for a supplier.
+      Do NOT use to read or change existing POs. Rules learned in testing: every schedule line needs
+      PurchaseOrderQuantityUnit; account assignment category K needs _PurOrdAccountAssignment with a GLAccount;
+      never send placeholder values such as <COST_CENTER>; the delivery date must be in the future.
+    examples: ["create a service purchase order for supplier 1000034", "raise a PO for pest control 10000 INR", "new ZSER PO"]
+    tags: [PO, purchase order, create, ZSER, API_PURCHASEORDER_2]
+    post_hint: "Verify with get_purchase_order. Check SAP__Messages for warnings."
+
+  get_purchase_order:
+    domain: Procurement
+    scope: procurement.read
+    risk: low
+    summary: >
+      Read ONE purchase order with items, schedule lines and account assignments by its 10-digit number.
+      Use when the user gives a PO number such as 4200000016 and wants its content or to verify creation.
+      Do NOT use to create POs or to list or search POs.
+    examples: ["show PO 4200000016", "items and account assignment of purchase order 4200000016", "verify the PO was created"]
+    tags: [PO, purchase order, read back, items]
+
+  create_sales_order:
+    domain: Sales
+    scope: sales.write
+    risk: high
+    csrf_path: /sap/opu/odata/sap/API_SALES_ORDER_SRV/A_SalesOrder
+    response_fields: [SalesOrder, SalesOrderType, SalesOrganization, SoldToParty, TotalNetAmount, TransactionCurrency, ShippingCondition, CustomerPaymentTerms, IncotermsClassification]
+    summary: >
+      Create a NEW sales order (OData V2 API_SALES_ORDER_SRV, type OR standard order) with one or more items.
+      Use when the user asks to create or enter a sales order for a customer. Do NOT use to read existing
+      orders, or to create invoices (use create_billing_document). Quantities are strings. The create response
+      may show empty items and 0.00 net amount, so always verify with get_sales_order before billing.
+    examples: ["create a sales order for customer 1000001 with 3 items", "enter a standard order OR in sales area AA01/10/00", "new sales order"]
+    tags: [sales order, VA01, create, API_SALES_ORDER_SRV]
+    post_hint: "Create response can show empty items and 0.00 net amount. Verify items and prices with get_sales_order before billing."
+
+  get_sales_order:
+    domain: Sales
+    scope: sales.read
+    risk: low
+    summary: >
+      Read ONE sales order with its items and pricing elements by order number. Use when the user wants to
+      check a sales order, or to verify items and prices were saved before creating the invoice.
+      Do NOT use to create orders or invoices.
+    examples: ["show sales order 1033", "were the items saved on order 1033", "is order 1033 priced"]
+    tags: [sales order, read back, pricing, items]
+
+  create_billing_document:
+    domain: Sales
+    scope: sales.write
+    risk: high
+    csrf_path: /sap/opu/odata4/sap/api_billingdocument/srvd_a2x/sap/billingdocument/0001/BillingDocument
+    summary: >
+      Create an invoice (billing document) from an existing sales order or outbound delivery via the bound
+      action CreateFromSDDocument (OData V4 API_BILLINGDOCUMENT). Use when the user asks to bill or invoice
+      sales order 1033 or a delivery. Do NOT use to create the sales order itself. The order must be complete,
+      priced and not blocked for billing, a 0.00 order may produce no billing document.
+    examples: ["create invoice for sales order 1033", "bill order 1033", "generate billing document from delivery"]
+    tags: [invoice, billing, VF01, CreateFromSDDocument, API_BILLINGDOCUMENT]
+    post_hint: "If no billing document was produced, check with get_sales_order that the order has items, prices and no billing block."
+
+  create_business_partner_supplier:
+    domain: Master Data
+    scope: masterdata.write
+    risk: high
+    csrf_path: /sap/opu/odata/sap/API_BUSINESS_PARTNER/A_BusinessPartner
+    response_fields: [BusinessPartner, BusinessPartnerCategory, BusinessPartnerGrouping, OrganizationBPName1, to_Supplier.Supplier, to_BusinessPartnerAddress]
+    summary: >
+      Create a NEW organization business partner with supplier roles, address, GSTIN, company code and
+      purchasing org data (OData V2 API_BUSINESS_PARTNER). Use when the user asks to onboard or create a
+      vendor or supplier. Do NOT use for customers or to change existing partners. Rules learned in testing:
+      category 2 (organization), grouping BP02, roles FLVN00 and FLVN01, reconciliation account 21100000,
+      calculation schema group 01, company code and purchasing org AA00; omit to_BusinessPartnerBank unless
+      the bank key already exists in Manage Banks.
+    examples: ["create supplier Test data for Portal 01", "onboard a new vendor with GSTIN", "create a business partner with supplier role"]
+    tags: [supplier, vendor, business partner, BP, XK01, API_BUSINESS_PARTNER]
+    post_hint: "The supplier number equals the BusinessPartner number."
+
+  list_products:
+    domain: Master Data
+    scope: masterdata.read
+    risk: low
+    summary: >
+      List, search, or get the latest N products / material masters (OData V4 API_PRODUCT) using $top,
+      $skip, $filter, $orderby, and $select. Use when the user asks to list products, show recent materials,
+      or search without a specific product ID. Do NOT use to read one product by ID (use get_product) or
+      to create a product (use create_product).
+    examples: ["get latest 10 products", "list all finished good products", "show recent materials"]
+    tags: [material master, product, list, recent, search, API_PRODUCT]
+
+  list_purchase_orders:
+    domain: Procurement
+    scope: procurement.read
+    risk: low
+    summary: >
+      List, search, or get the latest N purchase orders (OData V4 API_PURCHASEORDER_2) using $top, $skip,
+      $filter, $orderby, and $select. Use when the user asks for latest 10 purchase orders, recent POs,
+      or to list/filter POs without a 10-digit PO number. Do NOT use to read one PO with full items by ID
+      (use get_purchase_order) or to create a PO (use create_purchase_order).
+    examples: ["get latest 10 purchase orders", "list recent POs", "show purchase orders for supplier 1000034"]
+    tags: [PO, purchase order, list, recent, latest, API_PURCHASEORDER_2]
+
+  list_sales_orders:
+    domain: Sales
+    scope: sales.read
+    risk: low
+    summary: >
+      List, search, or get the latest N sales orders (OData V2 API_SALES_ORDER_SRV) using $top, $skip,
+      $filter, $orderby, and $select. Use when the user asks to list sales orders, show recent orders,
+      or filter orders without a specific SalesOrder ID. Do NOT use to read one order with items by ID
+      (use get_sales_order) or to create an order (use create_sales_order).
+    examples: ["get latest 10 sales orders", "list recent sales orders", "show sales orders for customer 1000001"]
+    tags: [sales order, list, recent, latest, API_SALES_ORDER_SRV]
+
+  list_billing_documents:
+    domain: Sales
+    scope: sales.read
+    risk: low
+    summary: >
+      List, search, or get the latest N billing documents / invoices (OData V4 API_BILLINGDOCUMENT) using
+      $top, $skip, $filter, $orderby, and $select. Use when the user asks to list invoices, show recent
+      billing documents, or search without a billing document ID. Do NOT use to create an invoice
+      (use create_billing_document).
+    examples: ["get latest 10 billing documents", "list recent invoices", "show billing documents"]
+    tags: [invoice, billing, list, recent, latest, API_BILLINGDOCUMENT]
+
+  list_business_partners:
+    domain: Master Data
+    scope: masterdata.read
+    risk: low
+    summary: >
+      List, search, or get the latest N business partners / suppliers / customers (OData V2 API_BUSINESS_PARTNER)
+      using $top, $skip, $filter, $orderby, and $select. Use when the user asks to list vendors, suppliers,
+      or business partners without a specific ID. Do NOT use to create a supplier (use create_business_partner_supplier).
+    examples: ["get latest 10 business partners", "list recent suppliers", "show vendors"]
+    tags: [supplier, vendor, business partner, list, recent, latest, API_BUSINESS_PARTNER]

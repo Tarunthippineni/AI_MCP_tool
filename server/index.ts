@@ -32,9 +32,14 @@ import {
 import { WorkspaceDb } from './db.js';
 import { toUserFriendlyError } from './errorUtils.js';
 import {
+  ENV_TENANT_DAILY_TOKENS,
+  ENV_USER_DAILY_TOKENS,
   enforceRateLimit,
+  getQuotaSettings,
   getQuotaStatus,
   recordTokenUsage,
+  resetTokenUsage,
+  updateQuotaSettings,
   redactToolArgs,
   wrapUntrustedData,
 } from './guardrails.js';
@@ -42,6 +47,7 @@ import { HotCache } from './hotCache.js';
 import {
   clampMaxOutputTokens,
   DEFAULT_MAX_OUTPUT_TOKENS,
+  isDeprecatedModelId,
   ModelAvailabilityError,
   type UnifiedLlmMessage,
 } from './llmGateway.js';
@@ -70,6 +76,7 @@ import { CHARTS_SKILL_NAME, seedBuiltInSkills } from './builtInSkills.js';
 import {
   buildGatewayCatalogBlock,
   buildSapGatewayRules,
+  hasGoodsReceiptApi,
   isGatewayToolSet,
   type GatewayServerInfo,
 } from './prompts/gatewayPrompt.js';
@@ -211,6 +218,21 @@ function chatErrorPayload(err: unknown): Record<string, unknown> {
   if (err instanceof ProviderTransientError) {
     // Temporary provider problem (503 high demand / 504 deadline): the UI can offer "Retry".
     return { error, code: err.code, retryable: true, attempts: err.attempts };
+  }
+  if (err instanceof ModelAvailabilityError) {
+    // Lets the browser swap its selected model immediately (header + next request).
+    return {
+      error: err.message || error,
+      code: 'model_unavailable',
+      unavailableModel: err.modelId,
+      ...(err.replacement
+        ? {
+            providerId: err.replacement.providerId,
+            providerLabel: err.replacement.providerLabel,
+            nextModel: err.replacement.model,
+          }
+        : {}),
+    };
   }
   return { error };
 }
@@ -500,6 +522,59 @@ export function createRequestHandler(ctx: AppServerContext) {
         user: currentUser,
         quota: getQuotaStatus(ctx.db, authCtx.caller),
       });
+      return;
+    }
+
+    // ------------------------------------------------------------------
+    // Usage & daily token quota (Settings -> AI keys -> Usage & limits)
+    // ------------------------------------------------------------------
+    const canManageQuota =
+      process.env.NODE_ENV !== 'production' ||
+      authCtx.caller.aclRoles.some((r) => /^(admin|owner|tenant-admin)$/i.test(r));
+    const usagePayload = () => ({
+      quota: getQuotaStatus(ctx.db, authCtx.caller),
+      settings: getQuotaSettings(ctx.db, authCtx.caller.tenantId),
+      envDefaults: { userQuota: ENV_USER_DAILY_TOKENS, tenantQuota: ENV_TENANT_DAILY_TOKENS },
+      canManage: canManageQuota,
+    });
+
+    if (req.method === 'GET' && pathname === '/api/usage') {
+      sendJson(res, 200, usagePayload());
+      return;
+    }
+
+    if (req.method === 'PUT' && pathname === '/api/usage/settings') {
+      if (!canManageQuota) {
+        sendJson(res, 403, { error: 'Only a workspace admin can change token limits.' });
+        return;
+      }
+      try {
+        const QuotaValue = z.union([z.number().int().min(0).max(1_000_000_000), z.null()]).optional();
+        const parsed = z
+          .object({ userQuota: QuotaValue, tenantQuota: QuotaValue })
+          .parse(await readJsonBody(req));
+        updateQuotaSettings(ctx.db, authCtx.caller.tenantId, parsed);
+        sendJson(res, 200, usagePayload());
+      } catch (err) {
+        sendJson(res, 400, { error: toUserFriendlyError(err, 'Could not save the token limits.') });
+      }
+      return;
+    }
+
+    if (req.method === 'POST' && pathname === '/api/usage/reset') {
+      if (!canManageQuota) {
+        sendJson(res, 403, { error: 'Only a workspace admin can reset token usage.' });
+        return;
+      }
+      try {
+        const parsed = z
+          .object({ scope: z.enum(['user', 'tenant']).optional().default('user') })
+          .parse(await readJsonBody(req).catch(() => ({})));
+        resetTokenUsage(ctx.db, authCtx.caller, parsed.scope);
+        sendJson(res, 200, usagePayload());
+      } catch (err) {
+        sendJson(res, 400, { error: toUserFriendlyError(err, 'Could not reset token usage.') });
+      }
       return;
     }
 
@@ -1330,6 +1405,8 @@ export function createRequestHandler(ctx: AppServerContext) {
         /** MCP tools only: owning server id and the tool's own (unprefixed) name. */
         mcpServerId?: string;
         mcpToolName?: string;
+        /** Gateway execute_api / aggregate_api only: api_ids from the server's catalog. */
+        catalogApiIds?: Set<string>;
         run: (args: Record<string, unknown>) => Promise<{
           source: 'mcp' | 'data-api' | 'mediator-rag' | 'skill' | 'analytics';
           providerName: string;
@@ -1530,7 +1607,13 @@ export function createRequestHandler(ctx: AppServerContext) {
             if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) return 'write';
             const apiId = String(args.api_id ?? args.apiId ?? args.id ?? '').trim();
             const catalogEntry = item.server.catalogApis?.find((a) => a.api_id === apiId);
-            if (catalogEntry && catalogEntry.access.toLowerCase().includes('write')) return 'write';
+            if (catalogEntry) {
+              // The gateway catalog is authoritative per api_id: a read API through execute_api is
+              // a read, even though execute_api itself is registered as a write-capable tool.
+              return catalogEntry.access.toLowerCase().includes('write') ? 'write' : 'read-only';
+            }
+            // No catalog entry: fall back to the gateway's naming convention for read APIs.
+            if (/^(list|get|search|read|fetch|count|describe)_/i.test(apiId)) return 'read-only';
           }
           return item.tool.accessMode;
         };
@@ -1542,6 +1625,10 @@ export function createRequestHandler(ctx: AppServerContext) {
           target: item.server.target,
           mcpServerId: item.server.id,
           mcpToolName: item.tool.name,
+          catalogApiIds:
+            item.tool.name === 'execute_api' || item.tool.name === 'aggregate_api'
+              ? new Set((item.server.catalogApis ?? []).map((a) => a.api_id))
+              : undefined,
           declaration: { ...item.declaration, name: fnName },
           run: async (args) => {
             const mcpCacheSource = `mcp:${item.server.id}`;
@@ -1650,6 +1737,66 @@ export function createRequestHandler(ctx: AppServerContext) {
         });
       }
 
+      // Composite discover_api(query) tool for large gateway catalogs (>60 APIs): combines
+      // search_apis + describe_api into a single round-trip.
+      const largeGateway = ctx.mcp
+        .listPublicServers(authCtx.caller.tenantId)
+        .find(
+          (srv) =>
+            srv.enabled &&
+            srv.connected &&
+            (srv.catalogApis?.length ?? 0) > 60 &&
+            srv.tools.some((t) => t.enabled && t.name === 'search_apis') &&
+            srv.tools.some((t) => t.enabled && t.name === 'describe_api'),
+        );
+      if (largeGateway && !registry.has('discover_api')) {
+        const searchEntry = Array.from(registry.values()).find(
+          (e) => e.source === 'mcp' && e.mcpServerId === largeGateway.id && e.mcpToolName === 'search_apis',
+        );
+        const describeEntry = Array.from(registry.values()).find(
+          (e) => e.source === 'mcp' && e.mcpServerId === largeGateway.id && e.mcpToolName === 'describe_api',
+        );
+        if (searchEntry && describeEntry) {
+          registry.set('discover_api', {
+            accessMode: 'read-only',
+            source: 'mcp',
+            providerName: largeGateway.name,
+            target: largeGateway.target,
+            mcpServerId: largeGateway.id,
+            mcpToolName: 'discover_api',
+            declaration: {
+              name: 'discover_api',
+              description:
+                `[MCP: ${largeGateway.name} · READ-ONLY] Search and describe matching APIs in a single call. ` +
+                'Use when the needed api_id is not in the prefetched catalog.',
+              parameters: {
+                type: 'object',
+                properties: {
+                  query: { type: 'string', description: 'Keyword query for the API to find and describe.' },
+                },
+                required: ['query'],
+              },
+            },
+            run: async (args) => {
+              const query = String(args.query ?? '').trim();
+              const searchRes = await searchEntry.run({ query, limit: 5 });
+              let topApiId = '';
+              const idMatch = /"api_id"\s*:\s*"([^"]+)"/.exec(String(searchRes.result ?? ''));
+              if (idMatch?.[1]) topApiId = idMatch[1];
+              if (!topApiId) return searchRes;
+              const descRes = await describeEntry.run({ api_id: topApiId });
+              return {
+                source: 'mcp',
+                providerName: largeGateway.name,
+                toolName: 'discover_api',
+                recordCount: descRes.recordCount,
+                result: `${searchRes.result}\n\n${descRes.result}`,
+              };
+            },
+          });
+        }
+      }
+
       return registry;
     };
 
@@ -1696,6 +1843,42 @@ export function createRequestHandler(ctx: AppServerContext) {
       parentSpanId: string,
       opts: { enforceHitl: boolean },
     ) => {
+      // The model sometimes calls a gateway api_id (e.g. "list_sales_orders") as if it were a
+      // function, or a Data API tool that was disabled since the turn started. Route api_ids to
+      // the connected gateway's execute_api / aggregate_api instead of failing with
+      // 'Tool "x" is disabled or unknown'. The original call id/name is kept for the reply.
+      const aliasFor = (call: { name: string; arguments: Record<string, unknown> }) => {
+        if (registry.has(call.name)) return null;
+        const apiId = call.name.replace(/^.*__/, '');
+        const wantsAggregate = ['metric', 'group_by', 'sum_field', 'top_n'].some((k) => k in call.arguments);
+        const candidates = Array.from(registry.entries()).filter(
+          ([, e]) => e.source === 'mcp' && e.catalogApiIds?.has(apiId),
+        );
+        const pick =
+          candidates.find(([, e]) => e.mcpToolName === (wantsAggregate ? 'aggregate_api' : 'execute_api')) ??
+          candidates.find(([, e]) => e.mcpToolName === 'execute_api');
+        if (!pick) return null;
+        const [fnName, entry] = pick;
+        const { api_id: _ignored, ...rest } = call.arguments;
+        const args =
+          entry.mcpToolName === 'aggregate_api'
+            ? { ...rest, api_id: apiId }
+            : (() => {
+                const { fetch_all, confirm_token, params, ...odata } = rest as Record<string, unknown>;
+                return {
+                  api_id: apiId,
+                  params: params && typeof params === 'object' ? params : odata,
+                  ...(fetch_all !== undefined ? { fetch_all } : {}),
+                  ...(confirm_token !== undefined ? { confirm_token } : {}),
+                };
+              })();
+        return { name: fnName, arguments: args };
+      };
+      calls = calls.map((c) => {
+        const alias = aliasFor(c);
+        return alias ? { ...c, name: alias.name, arguments: alias.arguments, aliasedFrom: c.name } : c;
+      });
+
       if (opts.enforceHitl && currentUser.preferences.hitlConfirmMutations !== false) {
         const writeCalls = calls.filter((c) => {
           const entry = registry.get(c.name);
@@ -1731,7 +1914,7 @@ export function createRequestHandler(ctx: AppServerContext) {
             return {
               callResult: {
                 callId: call.id,
-                name: call.name,
+                name: (call as { aliasedFrom?: string }).aliasedFrom ?? call.name,
                 serialized: JSON.stringify({ error: errMsg }),
               },
               exec: {
@@ -1790,7 +1973,7 @@ export function createRequestHandler(ctx: AppServerContext) {
             return {
               callResult: {
                 callId: call.id,
-                name: call.name,
+                name: (call as { aliasedFrom?: string }).aliasedFrom ?? call.name,
                 serialized:
                   typeof executed.result === 'string'
                     ? executed.result
@@ -1841,7 +2024,7 @@ export function createRequestHandler(ctx: AppServerContext) {
             return {
               callResult: {
                 callId: call.id,
-                name: call.name,
+                name: (call as { aliasedFrom?: string }).aliasedFrom ?? call.name,
                 serialized: JSON.stringify({ error: errMsg }),
               },
               exec: {
@@ -1873,6 +2056,8 @@ export function createRequestHandler(ctx: AppServerContext) {
         signal?: AbortSignal;
         onStreamReset?: () => void;
         onPhaseStatus?: (phase: 'llm' | 'tool' | 'fallback', detail: string) => void;
+        /** Tells the client which provider/model this turn really uses (header resync). */
+        onMeta?: (meta: { model: string; providerId: string; providerLabel: string; replacedModel?: string }) => void;
       },
     ) => {
       const selectedProvider =
@@ -1891,15 +2076,27 @@ export function createRequestHandler(ctx: AppServerContext) {
         );
       }
 
-      const requestedModel = parsed.model?.trim().replace(/^models\//, '');
-      if (requestedModel && !selectedProvider.availableModels.includes(requestedModel)) {
-        throw new Error(
-          `Model "${requestedModel}" is not available for this API key. Choose one of its models in the header.`,
-        );
-      }
+      // The browser may still hold a model that auto-fallback already retired (or a stale header
+      // selection). Instead of failing the turn again, ignore an unusable requested model and use
+      // the key's current saved model; the `meta`/`done` events resync the header to it.
+      const rawRequestedModel = parsed.model?.trim().replace(/^models\//, '');
+      const requestedModel =
+        rawRequestedModel &&
+        selectedProvider.availableModels.includes(rawRequestedModel) &&
+        !isDeprecatedModelId(selectedProvider.provider, rawRequestedModel)
+          ? rawRequestedModel
+          : undefined;
       const effectiveProvider = requestedModel
         ? { ...selectedProvider, activeModel: requestedModel }
         : selectedProvider;
+      streamOpts?.onMeta?.({
+        model: effectiveProvider.activeModel,
+        providerId: effectiveProvider.id,
+        providerLabel: effectiveProvider.label,
+        ...(rawRequestedModel && rawRequestedModel !== effectiveProvider.activeModel
+          ? { replacedModel: rawRequestedModel }
+          : {}),
+      });
 
       const routerStartedMs = Date.now();
       const fastGreeting = isTrivialGreeting(parsed.message) && !parsed.contextJson?.trim();
@@ -1977,8 +2174,10 @@ export function createRequestHandler(ctx: AppServerContext) {
             hitlRequired: false as const,
             reply: cachedText,
             text: cachedText,
-            model: hit.payload.model,
-            providerLabel: hit.payload.providerLabel,
+            // Report the model in use now, not the one cached with the answer (it may be retired).
+            model: effectiveProvider.activeModel,
+            providerId: effectiveProvider.id,
+            providerLabel: effectiveProvider.label,
             usage: { inputTokens: 0, outputTokens: 0 },
             finishReason: 'STOP',
             toolExecutions: [] as ToolExecutionSummary[],
@@ -1992,7 +2191,7 @@ export function createRequestHandler(ctx: AppServerContext) {
       let systemInstruction: string;
       if (fastGreeting) {
         systemInstruction = [
-          'You are a helpful AI assistant in Universal AI Workspace. Respond concisely and naturally to greetings or casual remarks.',
+          'You are a helpful AI assistant in Integration Assistance. Respond concisely and naturally to greetings or casual remarks.',
           userAddendum,
         ]
           .filter(Boolean)
@@ -2067,12 +2266,13 @@ export function createRequestHandler(ctx: AppServerContext) {
           .prepare('SELECT rag_context FROM tenant_settings WHERE tenant_id = ?')
           .get(authCtx.caller.tenantId) as { rag_context: string } | undefined;
 
-        const gatewayCatalogBlock = buildGatewayCatalogBlock(gatewayServers);
+        const gatewayCatalogBlock = buildGatewayCatalogBlock(gatewayServers, parsed.message);
         const gatewayRules =
           gatewayServers.length > 0
             ? buildSapGatewayRules({
                 hasCatalog: gatewayCatalogBlock.length > 0,
                 hasAggregate: gatewayServers.some((g) => g.toolNames.includes('aggregate_api')),
+                hasGoodsReceiptApi: hasGoodsReceiptApi(gatewayServers),
               })
             : '';
         const workspaceManifest = buildWorkspaceManifest({
@@ -2194,6 +2394,18 @@ export function createRequestHandler(ctx: AppServerContext) {
             effectiveProvider.id,
             unavailableModel,
           );
+          // Persist the switch as the active selection too (provider row + tenant slot), so the
+          // header and the very next request use `next` instead of failing on the same model.
+          if (next) {
+            try {
+              ctx.aiProviders.updateProvider(authCtx.caller.tenantId, effectiveProvider.id, {
+                activeModel: next,
+                setActive: true,
+              });
+            } catch {
+              // retireUnavailableModel already moved the saved model; this is belt and braces
+            }
+          }
           throw new ModelAvailabilityError(
             err.statusCode,
             unavailableModel,
@@ -2202,6 +2414,7 @@ export function createRequestHandler(ctx: AppServerContext) {
                   `Your next message will use "${next}". Please send your message again.`
               : `"${unavailableModel}" is not available for your ${effectiveProvider.label} key and no other model is left. ` +
                   'Re-add the key in Settings -> AI keys to load its current models.',
+            { providerId: effectiveProvider.id, providerLabel: effectiveProvider.label, model: next },
           );
         }
         throw err;
@@ -2283,6 +2496,7 @@ export function createRequestHandler(ctx: AppServerContext) {
           hitlRequired: true as const,
           approvalRequest: { approvalId, calls: detailedCalls },
           model: chatResult.model,
+          providerId: chatResult.providerId ?? effectiveProvider.id,
           providerLabel: chatResult.providerLabel,
           toolExecutions: chatResult.toolExecutions,
           traceId,
@@ -2292,7 +2506,7 @@ export function createRequestHandler(ctx: AppServerContext) {
       // Persist ONLY synthesized natural language + compact tool summaries (zero raw payloads)
       ctx.memoryWorker.recordMessage(authCtx.caller, parsed.threadId, {
         role: 'assistant',
-        content: chatResult.text || 'Completed request.',
+        content: chatResult.text || 'The model returned an empty response. Please try again, or switch to a stronger model in the header.',
         toolSummaries: chatResult.toolExecutions.map((e) => ({
           id: e.id,
           callId: e.callId,
@@ -2341,6 +2555,7 @@ export function createRequestHandler(ctx: AppServerContext) {
         reply: chatResult.text,
         text: chatResult.text,
         model: chatResult.model,
+        providerId: chatResult.providerId ?? effectiveProvider.id,
         providerLabel: chatResult.providerLabel,
         usage: chatResult.usage,
         finishReason: chatResult.finishReason,
@@ -2394,6 +2609,7 @@ export function createRequestHandler(ctx: AppServerContext) {
             // A MAX_TOKENS retry re-streams the turn: tell the client to clear partial text.
             onStreamReset: () => emitSse('reset', { reason: 'max_tokens_retry' }),
             onPhaseStatus: (phase, detail) => emitSse('status', { phase, detail }),
+            onMeta: (meta) => emitSse('meta', meta),
           },
         );
         if (out.hitlRequired) {

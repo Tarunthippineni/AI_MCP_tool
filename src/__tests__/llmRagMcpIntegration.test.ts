@@ -20,9 +20,9 @@ import { resetModelCooldowns } from '../../server/aiProviders.js';
 
 const GATEWAY_DIR = resolve(process.cwd(), 'mcp-servers', 'mcp-zip-enterprise_api_gateway_mcp');
 const LAUNCHER = join(GATEWAY_DIR, '_workspace_stdio_launcher.py');
-const GOOGLE_KEY = 'test-dummy-api-key';
-const PRIMARY = 'gemini-3.1-flash-lite';
-const FALLBACK = 'gemini-2.5-flash';
+const GOOGLE_KEY = 'AQ.Ab8RN6IR-integration-test-key';
+const PRIMARY = 'gemini-3.5-flash';
+const FALLBACK = 'gemini-3.5-flash-lite';
 
 function findPython(): { dir?: string; ok: boolean } {
   if (!existsSync(LAUNCHER)) return { ok: false };

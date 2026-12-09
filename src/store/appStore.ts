@@ -29,6 +29,7 @@ export interface PublicUserProfile {
     autoOpenMini: boolean;
     systemInstruction: string;
     hitlConfirmMutations: boolean;
+    chatWallpaperUrl: string;
   };
   vaultStatus: {
     encryptedAtRest: boolean;
@@ -393,7 +394,7 @@ function createWelcomeMessages(): ChatMessage[] {
     {
       id: 'welcome',
       role: 'assistant',
-      text: 'Welcome to your **Universal AI Workspace**. Connect any AI API key (OpenAI, Anthropic, Google, Groq, Mistral, OpenRouter, or custom endpoints), dynamic **Data APIs**, and multiple **MCP Servers** inside Settings → Connections.',
+      text: 'Welcome to **Integration Assistance**. Connect any AI API key (OpenAI, Anthropic, Google, Groq, Mistral, OpenRouter, or custom endpoints), dynamic **Data APIs**, and multiple **MCP Servers** inside Settings → Connections.',
       timestamp: new Date().toISOString(),
     },
   ];
@@ -415,6 +416,7 @@ let sharedSnapshot: WorkspaceSnapshot = {
 };
 let sharedMessages: ChatMessage[] = createWelcomeMessages();
 let sharedChatLoading = false;
+let activeChatAbortController: AbortController | null = null;
 let sharedHitlRequest: HitlApprovalRequest | null = null;
 let sharedHitlBusy = false;
 let snapshotInFlight: Promise<void> | null = null;
@@ -544,6 +546,62 @@ export function syncActiveProviderModel(
   notifySnapshot();
 }
 
+/**
+ * Auto-fallback removed `unavailableModel` from a key: drop it from local state and switch the
+ * active selection (header + the model sent with the next request) to `nextModel` right away,
+ * then re-read the authoritative snapshot from the server.
+ */
+export function applyModelRetirement(info: {
+  unavailableModel?: string;
+  nextModel?: string | null;
+  providerId?: string;
+  providerLabel?: string;
+}) {
+  const gone = info.unavailableModel?.replace(/^models\//, '').trim();
+  if (gone) {
+    sharedSnapshot = {
+      ...sharedSnapshot,
+      aiProviders: {
+        ...sharedSnapshot.aiProviders,
+        providers: sharedSnapshot.aiProviders.providers.map((p) =>
+          !info.providerId || p.id === info.providerId
+            ? {
+                ...p,
+                availableModels: p.availableModels.filter((m) => m !== gone),
+                activeModel: p.activeModel === gone && info.nextModel ? info.nextModel : p.activeModel,
+              }
+            : p,
+        ),
+      },
+    };
+    notifySnapshot();
+  }
+  if (info.nextModel) {
+    syncActiveProviderModel(info.nextModel, info.providerId, info.providerLabel);
+  }
+  void refreshWorkspaceSnapshotNow();
+}
+
+/** Re-reads /api/workspace/snapshot outside of React (dedupes concurrent calls). */
+export async function refreshWorkspaceSnapshotNow(): Promise<void> {
+  if (!sharedUser) return;
+  if (snapshotInFlight) {
+    await snapshotInFlight;
+    return;
+  }
+  snapshotInFlight = (async () => {
+    try {
+      const data = await apiJson<WorkspaceSnapshot>('/api/workspace/snapshot');
+      setWorkspaceSnapshotState(data);
+    } catch {
+      // Ignore if unauthenticated or offline
+    } finally {
+      snapshotInFlight = null;
+    }
+  })();
+  await snapshotInFlight;
+}
+
 export function resetClientStoreForTests() {
   sharedUser = null;
   sharedAuthChecked = false;
@@ -648,6 +706,48 @@ async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
   }
 
   return parsed;
+}
+
+export interface UsageSummaryDto {
+  quota: {
+    allowed: boolean;
+    reason?: string;
+    userTokensUsed: number;
+    tenantTokensUsed: number;
+    userQuota: number;
+    tenantQuota: number;
+    requestsInWindow: number;
+  };
+  settings: {
+    userQuota: number;
+    tenantQuota: number;
+  };
+  envDefaults: {
+    userQuota: number;
+    tenantQuota: number;
+  };
+  canManage: boolean;
+}
+
+export function fetchUsageSummary(): Promise<UsageSummaryDto> {
+  return apiJson<UsageSummaryDto>('/api/usage');
+}
+
+export function saveUsageSettings(patch: {
+  userQuota?: number | null;
+  tenantQuota?: number | null;
+}): Promise<UsageSummaryDto> {
+  return apiJson<UsageSummaryDto>('/api/usage/settings', {
+    method: 'PUT',
+    body: JSON.stringify(patch),
+  });
+}
+
+export function resetUsageCounters(scope: 'user' | 'tenant' = 'user'): Promise<UsageSummaryDto> {
+  return apiJson<UsageSummaryDto>('/api/usage/reset', {
+    method: 'POST',
+    body: JSON.stringify({ scope }),
+  });
 }
 
 export function useAuthSession() {
@@ -1581,6 +1681,24 @@ export function useChatHistory() {
   };
 }
 
+export function stopChatGeneration(): void {
+  if (activeChatAbortController) {
+    activeChatAbortController.abort();
+    activeChatAbortController = null;
+  }
+  setSharedChatLoading(false);
+  sharedMessages = sharedMessages.map((m) =>
+    m.streaming
+      ? {
+          ...m,
+          streaming: false,
+          text: m.text.trim() ? m.text : 'Response stopped.',
+        }
+      : m,
+  );
+  notifyMessages();
+}
+
 export function useChatEngine() {
   const { snapshot } = useWorkspaceSnapshot();
   const [messages, setMessages] = useState<ChatMessage[]>(() => sharedMessages);
@@ -1607,7 +1725,12 @@ export function useChatEngine() {
   }, []);
 
   // "New Chat": opens a fresh thread. It never deletes saved history.
-  const clearConversation = useCallback(() => startNewChat(), []);
+  const clearConversation = useCallback(() => {
+    stopChatGeneration();
+    return startNewChat();
+  }, []);
+
+  const stopGeneration = useCallback(() => stopChatGeneration(), []);
 
   const submitHitlDecision = useCallback(submitHitlDecisionShared, []);
 
@@ -1624,6 +1747,8 @@ export function useChatEngine() {
         timestamp: new Date(now).toISOString(),
       });
       setSharedChatLoading(true);
+      const controller = new AbortController();
+      activeChatAbortController = controller;
 
       try {
         if (!snapshot.activeProvider) {
@@ -1663,8 +1788,12 @@ export function useChatEngine() {
           credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
           body: requestBody,
+          signal: controller.signal,
         });
-      } catch {
+      } catch (fetchErr) {
+        if (controller.signal.aborted || (fetchErr instanceof DOMException && fetchErr.name === 'AbortError')) {
+          throw fetchErr;
+        }
         // A raw network-level failure (server unreachable, connection dropped, etc.) throws a
         // bare "Failed to fetch" TypeError here -- never show that verbatim to the user.
         throw new Error(
@@ -1751,7 +1880,7 @@ export function useChatEngine() {
               );
             }
             updateStreamMsg({
-              text: finalText || 'Completed request.',
+              text: finalText || 'The model returned an empty response. Please try again, or switch to a stronger model in the header.',
               streaming: false,
               toolExecutions: Array.isArray(payload.toolExecutions)
                 ? (payload.toolExecutions as ToolExecutionBadge[])
@@ -1759,6 +1888,14 @@ export function useChatEngine() {
             });
           } else if (eventType === 'error') {
             gotTerminalEvent = true;
+            if (payload.code === 'model_unavailable') {
+              applyModelRetirement({
+                unavailableModel: typeof payload.unavailableModel === 'string' ? payload.unavailableModel : undefined,
+                nextModel: typeof payload.nextModel === 'string' ? payload.nextModel : null,
+                providerId: typeof payload.providerId === 'string' ? payload.providerId : undefined,
+                providerLabel: typeof payload.providerLabel === 'string' ? payload.providerLabel : undefined,
+              });
+            }
             updateStreamMsg({
               streaming: false,
               text:
@@ -1812,6 +1949,7 @@ export function useChatEngine() {
         }>('/api/chat', {
           method: 'POST',
           body: requestBody,
+          signal: controller.signal,
         });
 
         syncActiveProviderModel(data.model, data.providerId, data.providerLabel);
@@ -1824,12 +1962,29 @@ export function useChatEngine() {
         append({
           id: `a-${Date.now()}`,
           role: 'assistant',
-          text: data.text || 'Completed request.',
+          text: data.text || 'The model returned an empty response. Please try again, or switch to a stronger model in the header.',
           timestamp: new Date().toISOString(),
           toolExecutions: data.toolExecutions,
         });
       }
     } catch (err) {
+      if (controller.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
+        sharedMessages = sharedMessages.map((m) =>
+          m.streaming
+            ? {
+                ...m,
+                streaming: false,
+                text: m.text.trim() ? m.text : 'Response stopped.',
+              }
+            : m,
+        );
+        notifyMessages();
+        return;
+      }
+      // Non-streaming path / HTTP errors: re-sync models so a retired one is not re-sent.
+      if (err instanceof Error && /not available for (this API key|your)/i.test(err.message)) {
+        void refreshWorkspaceSnapshotNow();
+      }
       append({
         id: `err-${Date.now()}`,
         role: 'assistant',
@@ -1837,6 +1992,9 @@ export function useChatEngine() {
         timestamp: new Date().toISOString(),
       });
     } finally {
+      if (activeChatAbortController === controller) {
+        activeChatAbortController = null;
+      }
       setSharedChatLoading(false);
       // The turn is now saved server-side under sharedThreadId: refresh the history panel.
       void refreshChatThreads();
@@ -1851,6 +2009,7 @@ return {
   hitlRequest,
   hitlBusy,
   sendMessage,
+  stopGeneration,
   submitHitlDecision,
   clearConversation,
 };

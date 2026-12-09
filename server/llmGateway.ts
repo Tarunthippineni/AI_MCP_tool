@@ -1,5 +1,5 @@
 import type { AiProviderType } from './securityVault.js';
-import { ApiError, GoogleGenAI, type Content, type GenerateContentConfig, type ThinkingLevel } from '@google/genai';
+import { ApiError, FunctionCallingConfigMode, GoogleGenAI, type Content, type GenerateContentConfig, type ThinkingLevel } from '@google/genai';
 import {
   ProviderTransientError,
   RateLimitError,
@@ -105,6 +105,12 @@ export interface LlmInvokeParams {
   signal?: AbortSignal;
   /** Total tries for 503/504/5xx (default LLM_MAX_ATTEMPTS). Background jobs pass 1. */
   maxAttempts?: number;
+  /**
+   * 'none' = the tools stay declared (so providers such as OpenRouter can still validate earlier
+   * tool calls in the history) but the model may NOT call them and must answer in text.
+   * Used for the final "write the answer" turn. Default 'auto'.
+   */
+  toolChoice?: 'auto' | 'none';
 }
 
 export interface ToolExecutionSummary {
@@ -196,13 +202,16 @@ export function modelSupportsTemperature(model: string): boolean {
 function isTemperatureRejection(status: number, message: string | undefined): boolean {
   return status === 400 && /temperature/i.test(message ?? '');
 }
-export const MAX_OUTPUT_TOKENS_CAP = 4096;
+/**
+ * Hard ceiling on a single model turn's output budget, whatever a caller or env var requests.
+ * 16000 gives genuinely difficult, multi-section SAP analyses (long tables, several domains
+ * compared at once) real room, while staying well inside what every connected provider here
+ * (Groq, OpenRouter, Google, Anthropic, OpenAI) accepts for one completion.
+ */
+export const MAX_OUTPUT_TOKENS_CAP = 16000;
 
-export const GEMINI_25_MODELS = [
-  'gemini-2.5-flash',
-  'gemini-2.5-flash-lite',
-  'gemini-2.5-pro',
-] as const;
+/** @deprecated Gemini 2.5 is retired for new keys; kept only so old imports still compile. */
+export const GEMINI_25_MODELS = [] as const;
 
 export function clampMaxOutputTokens(
   requested?: number,
@@ -240,6 +249,8 @@ export class ModelAvailabilityError extends Error {
     readonly statusCode: number,
     readonly modelId: string,
     message: string,
+    /** Set once the unavailable model was retired: the provider + model the next request uses. */
+    readonly replacement?: { providerId: string; providerLabel: string; model: string | null },
   ) {
     super(message);
     this.name = 'ModelAvailabilityError';
@@ -288,19 +299,41 @@ export function isChatCapableModelId(providerType: AiProviderType, rawModelId: s
   return true;
 }
 
+/**
+ * Google model IDs that are retired / no longer served to new keys. They are dropped from the
+ * model list (when anything else is left) and auto-repaired away from any saved selection, so a
+ * stale ID such as "gemini-3.1-flash-lite" or a "models/gemini-2.5-flash" mapping can never be
+ * the default again. Extend with GOOGLE_DEPRECATED_MODELS=id1,id2 without a code change.
+ */
+const GOOGLE_DEPRECATED_MODEL_RE =
+  /^(?:gemini-1\.|gemini-2\.0-|gemini-2\.5-|gemini-3\.1-flash-lite\b|gemini-pro$|gemini-pro-vision$)/i;
+
+export function isDeprecatedModelId(providerType: AiProviderType, rawModelId: string): boolean {
+  if (providerType !== 'google') return false;
+  const id = rawModelId.replace(/^models\//, '').trim().toLowerCase();
+  if (!id) return false;
+  const extra = (process.env.GOOGLE_DEPRECATED_MODELS ?? '')
+    .split(',')
+    .map((x) => x.replace(/^models\//, '').trim().toLowerCase())
+    .filter(Boolean);
+  return GOOGLE_DEPRECATED_MODEL_RE.test(id) || extra.includes(id);
+}
+
+/** Preferred current Google defaults, best first. */
+export const GOOGLE_PREFERRED_MODELS = ['gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.5-pro'] as const;
+
 function modelPreferenceScore(providerType: AiProviderType, id: string): number {
   const lower = id.toLowerCase();
   let score = 0;
   if (providerType === 'google') {
-    if (lower === 'gemini-2.5-flash') score += 100;
-    else if (lower === 'gemini-2.5-pro') score += 96;
-    else if (lower === 'gemini-2.5-flash-lite') score += 94;
-    else if (lower === 'gemini-3.5-flash-lite') score += 91;
+    if (lower === 'gemini-3.5-flash') score += 100;
+    else if (lower === 'gemini-3.5-flash-lite') score += 97;
+    else if (lower === 'gemini-3.5-pro') score += 95;
     else if (lower === 'gemini-flash-latest') score += 90;
+    else if (lower === 'gemini-flash-lite-latest') score += 89;
     else if (lower === 'gemini-pro-latest') score += 85;
-    else if (lower.startsWith('gemini-3') && !lower.includes('preview')) score += 92;
-    else if (lower.startsWith('gemini-2.5') && !lower.includes('preview')) score += 88;
-    else if (lower.startsWith('gemini-2.0-flash') && !lower.includes('lite')) score += 75;
+    else if (/^gemini-(?:[3-9]|\d{2,})\./.test(lower) && !lower.includes('preview')) score += 92;
+    if (isDeprecatedModelId(providerType, lower)) score -= 200;
     if (lower.includes('-preview') || lower.includes('-exp') || lower.includes('deep-research')) score -= 20;
     if (/-\d{3}$/.test(lower) || /-\d{2}-\d{4}$/.test(lower)) score -= 10;
   } else {
@@ -309,6 +342,8 @@ function modelPreferenceScore(providerType: AiProviderType, id: string): number 
     }
     if (/(?:mini|haiku|flash|instant|small)/i.test(lower)) score += 30;
     if (/(?:preview|exp|\d{4}-\d{2}-\d{2})/i.test(lower)) score -= 10;
+    // OpenRouter ":free" variants have very low rate limits and often fail mid tool loop.
+    if (providerType === 'openrouter' && lower.endsWith(':free')) score -= 40;
   }
   return score;
 }
@@ -319,7 +354,10 @@ export function filterAndRankChatModels(providerType: AiProviderType, rawIds: st
     .filter((id, idx, arr) => id.length > 0 && arr.indexOf(id) === idx);
 
   const chatOnly = deduped.filter((id) => isChatCapableModelId(providerType, id));
-  const pool = chatOnly.length > 0 ? chatOnly : deduped;
+  const chatPool = chatOnly.length > 0 ? chatOnly : deduped;
+  // Drop retired IDs whenever at least one current model is left.
+  const current = chatPool.filter((id) => !isDeprecatedModelId(providerType, id));
+  const pool = current.length > 0 ? current : chatPool;
 
   return [...pool].sort((a, b) => {
     const diff = modelPreferenceScore(providerType, b) - modelPreferenceScore(providerType, a);
@@ -477,7 +515,7 @@ class OpenAiCompatibleAdapter implements LlmProviderAdapter {
     }
 
     const { res, data } = await fetchJsonWithTimeout<{
-      data?: Array<{ id?: string }>;
+      data?: Array<{ id?: string; supported_parameters?: string[] }>;
       models?: Array<{ id?: string; name?: string }>;
       error?: { message?: string };
     }>(`${effectiveBase}/models`, { headers }, timeoutMs);
@@ -501,7 +539,16 @@ class OpenAiCompatibleAdapter implements LlmProviderAdapter {
       );
     }
 
-    const fromData = (data.data ?? []).map((m) => m.id?.trim() ?? '');
+    let dataModels = data.data ?? [];
+    if (this.defaultProvider === 'openrouter') {
+      // OpenRouter lists hundreds of models; this app is an agent, so keep only models that
+      // support tool calling (when OpenRouter reports supported_parameters).
+      const withTools = dataModels.filter(
+        (m) => Array.isArray(m.supported_parameters) && m.supported_parameters.includes('tools'),
+      );
+      if (withTools.length > 0) dataModels = withTools;
+    }
+    const fromData = dataModels.map((m) => m.id?.trim() ?? '');
     const fromModels = (data.models ?? []).map((m) => (m.id ?? m.name ?? '').trim());
     return filterAndRankChatModels(this.defaultProvider, [...fromData, ...fromModels]);
   }
@@ -546,6 +593,11 @@ class OpenAiCompatibleAdapter implements LlmProviderAdapter {
     if (params.apiKey.trim()) {
       headers.Authorization = `Bearer ${params.apiKey.trim()}`;
     }
+    if (params.providerType === 'openrouter') {
+      // Optional OpenRouter attribution headers (shown on openrouter.ai activity pages).
+      headers['HTTP-Referer'] = process.env.OPENROUTER_SITE_URL || 'http://localhost:5174';
+      headers['X-Title'] = process.env.OPENROUTER_APP_NAME || 'Integration Assistance';
+    }
 
     const bodyPayload: Record<string, unknown> = {
       model: params.model,
@@ -553,6 +605,15 @@ class OpenAiCompatibleAdapter implements LlmProviderAdapter {
       max_tokens: clampMaxOutputTokens(params.maxTokens),
       ...(params.temperature !== undefined && modelSupportsTemperature(params.model)
         ? { temperature: params.temperature }
+        : {}),
+      // Groq's gpt-oss models (and OpenAI's own o-series) spend output budget on hidden
+      // chain-of-thought before the visible answer; "low" leaves more of the budget for the
+      // answer itself instead of the model's own reasoning, which otherwise can crowd out the
+      // whole response on a tool-heavy turn. Documented for these two combinations only -- left
+      // out everywhere else so an unfamiliar provider is never sent a parameter it may reject.
+      ...((params.providerType === 'groq' || params.providerType === 'openai') &&
+      /gpt-oss|^o\d(?:-|$)/i.test(params.model)
+        ? { reasoning_effort: 'low' }
         : {}),
       ...(params.tools && params.tools.length > 0
         ? {
@@ -564,6 +625,7 @@ class OpenAiCompatibleAdapter implements LlmProviderAdapter {
                 parameters: t.parameters,
               },
             })),
+            ...(params.toolChoice === 'none' ? { tool_choice: 'none' } : {}),
           }
         : {}),
     };
@@ -599,6 +661,19 @@ class OpenAiCompatibleAdapter implements LlmProviderAdapter {
       // This model only accepts its default sampling; retry the same model without temperature.
       delete bodyPayload.temperature;
       ({ res, data } = await sendChat(bodyPayload));
+    }
+    if (!res.ok && res.status === 402) {
+      // OpenRouter reserves max_tokens against remaining credits; clamp to what the account can afford.
+      const affordMatch = /can only afford\s+(\d+)/i.exec(data.error?.message ?? '');
+      if (affordMatch) {
+        const afforded = Number(affordMatch[1]);
+        const currentMax = Number(bodyPayload.max_tokens ?? 0);
+        const clamped = Math.max(256, afforded - 64);
+        if (Number.isFinite(afforded) && afforded > 256 && clamped < currentMax) {
+          bodyPayload.max_tokens = clamped;
+          ({ res, data } = await sendChat(bodyPayload));
+        }
+      }
     }
 
     if (res.status === 429) {
@@ -712,6 +787,7 @@ class AnthropicAdapter implements LlmProviderAdapter {
               description: t.description,
               input_schema: t.parameters,
             })),
+            ...(params.toolChoice === 'none' ? { tool_choice: { type: 'none' } } : {}),
           }
         : {}),
     };
@@ -921,6 +997,9 @@ class GoogleHttpAdapter implements LlmProviderAdapter {
                 })),
               },
             ],
+            ...(params.toolChoice === 'none'
+              ? { toolConfig: { functionCallingConfig: { mode: FunctionCallingConfigMode.NONE } } }
+              : {}),
           }
         : {}),
     };
